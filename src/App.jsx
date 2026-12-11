@@ -332,12 +332,22 @@ export default function TPMFMO() {
   /* ---- sesión ---- */
   useEffect(() => {
     if (!supabase) { setAutListo(true); return; }
+    const K = "tpm-fmo-usuario";
+    const guardar = (u) => { try { localStorage.setItem(K, JSON.stringify({ id: u.id, email: u.email })); } catch (e) {} };
+    const leerCache = () => { try { return JSON.parse(localStorage.getItem(K) || "null"); } catch (e) { return null; } };
+    const sinRed = () => typeof navigator !== "undefined" && navigator.onLine === false;
+    /* Si hay internet usa la sesión real de Supabase; si NO hay internet, conserva el
+       último usuario que inició sesión (para que la app abra offline y no te saque al login). */
     supabase.auth.getSession().then(({ data }) => {
-      setUsuario(data.session?.user || null);
+      const u = data.session?.user || null;
+      if (u) { guardar(u); setUsuario(u); }
+      else setUsuario(sinRed() ? leerCache() : null);
       setAutListo(true);
     });
     const { data: sub } = supabase.auth.onAuthStateChange((_ev, session) => {
-      setUsuario(session?.user || null);
+      const u = session?.user || null;
+      if (u) { guardar(u); setUsuario(u); }
+      else setUsuario(sinRed() ? leerCache() : null);
     });
     return () => sub.subscription.unsubscribe();
   }, []);
@@ -695,8 +705,10 @@ export default function TPMFMO() {
   };
 
   const cerrarSesion = async () => {
+    try { localStorage.removeItem("tpm-fmo-usuario"); } catch (e) {}
     try { await supabase.auth.signOut(); } catch (e) { /* sin conexión */ }
-    setEquipos([]); setAtenciones([]); setLecturas([]); setJornadas([]); setAires([]); setObservaciones([]); setTab("tablero");
+    setUsuario(null);
+    setEquipos([]); setAtenciones([]); setLecturas([]); setJornadas([]); setAires([]); setObservaciones([]); setOrdenes([]); setAmef({}); setTab("tablero");
   };
 
   const equiposActivos = useMemo(() => equipos.filter((e) => e.estado !== "retirado"), [equipos]);
@@ -2867,14 +2879,26 @@ function Analisis({ equipos, equiposActivos, atenciones, lecturas, jornadas, onE
 
   /* ---- gráfico de Pareto en SVG: barras + curva acumulada ---- */
   const items = pareto.items;
+  /* para el gráfico: muestra las causas vitales + agrupa la cola trivial en una sola barra "Otras (n)" para que no se aplasten. La tabla de abajo sí lista todo el detalle. */
+  const MAXBARS = 9;
+  const headN = Math.max(MAXBARS - 1, corte80);
+  const cItems = items.length > headN + 1
+    ? (() => {
+        const head = items.slice(0, headN);
+        const tail = items.slice(headN);
+        const th = tail.reduce((s, it) => s + it.horas, 0);
+        const tn = tail.reduce((s, it) => s + it.n, 0);
+        return [...head, { causa: `Otras (${tail.length})`, n: tn, horas: th, pctH: pareto.totalH ? th / pareto.totalH : 0, pctAcum: 1, otras: true }];
+      })()
+    : items;
   const W = 660, H = 300, PAD = { l: 46, r: 46, t: 16, b: 78 };
   const plotW = W - PAD.l - PAD.r, plotH = H - PAD.t - PAD.b;
-  const maxH = items.length ? items[0].horas : 1;
-  const bw = items.length ? Math.min(70, (plotW / items.length) * 0.62) : 0;
-  const xc = (i) => PAD.l + (items.length === 1 ? plotW / 2 : (i + 0.5) * (plotW / items.length));
+  const maxH = cItems.length ? Math.max.apply(null, cItems.map((it) => it.horas)) : 1;
+  const bw = cItems.length ? Math.min(70, (plotW / cItems.length) * 0.62) : 0;
+  const xc = (i) => PAD.l + (cItems.length === 1 ? plotW / 2 : (i + 0.5) * (plotW / cItems.length));
   const yBar = (h) => PAD.t + (1 - h / maxH) * plotH;
   const yPct = (p) => PAD.t + (1 - p) * plotH;
-  const curva = items.map((it, i) => `${i ? "L" : "M"}${xc(i).toFixed(1)},${yPct(it.pctAcum).toFixed(1)}`).join(" ");
+  const curva = cItems.map((it, i) => `${i ? "L" : "M"}${xc(i).toFixed(1)},${yPct(it.pctAcum).toFixed(1)}`).join(" ");
   const abreviar = (s) => (s.length > 14 ? s.slice(0, 13) + "…" : s);
 
   const KPI = ({ etiqueta, valor, color, detalle }) => (
@@ -2937,7 +2961,7 @@ function Analisis({ equipos, equiposActivos, atenciones, lecturas, jornadas, onE
                 {/* línea 80 % */}
                 <line x1={PAD.l} y1={yPct(0.8)} x2={W - PAD.r} y2={yPct(0.8)} stroke={T.orange} strokeWidth="1.5" strokeDasharray="6 4" opacity="0.7" />
                 {/* barras */}
-                {items.map((it, i) => (
+                {cItems.map((it, i) => (
                   <g key={it.causa}>
                     <rect x={xc(i) - bw / 2} y={yBar(it.horas)} width={bw} height={PAD.t + plotH - yBar(it.horas)} rx="3"
                       fill={i < corte80 ? T.danger : T.steel} opacity={i < corte80 ? 0.9 : 0.55} />
@@ -2947,7 +2971,7 @@ function Analisis({ equipos, equiposActivos, atenciones, lecturas, jornadas, onE
                 ))}
                 {/* curva acumulada */}
                 <path d={curva} fill="none" stroke={T.orange} strokeWidth="2.5" />
-                {items.map((it, i) => (
+                {cItems.map((it, i) => (
                   <g key={"p" + i}>
                     <circle cx={xc(i)} cy={yPct(it.pctAcum)} r="4.5" fill={T.orange} stroke="#fff" strokeWidth="1.5" />
                     <text x={xc(i)} y={yPct(it.pctAcum) - 8} textAnchor="middle" fontSize="10.5" fontFamily={mono} fill={T.orange} fontWeight="700">{(it.pctAcum * 100).toFixed(0)}%</text>
@@ -3261,6 +3285,9 @@ function Ordenes({ equipos, ordenes, onCrear, onActualizar, onEliminar }) {
   const [turno, setTurno] = useState("");
   const [supervisor, setSupervisor] = useState("");
   const [vence, setVence] = useState("");
+  const [rapidoOpen, setRapidoOpen] = useState(false);
+  const [rapidoTurno, setRapidoTurno] = useState("");
+  const [rapidoTxt, setRapidoTxt] = useState("");
 
   const eqMap = {}; equipos.forEach((e) => { eqMap[e.id] = e; });
   const estLabel = { abierta: "Abierta", en_progreso: "En progreso", cerrada: "Cerrada" };
@@ -3277,6 +3304,13 @@ function Ordenes({ equipos, ordenes, onCrear, onActualizar, onEliminar }) {
     setEquipoId(""); setDescripcion(""); setTipo("correctivo"); setPrioridad("media"); setTurno(""); setSupervisor(""); setVence(""); setAbierto(false);
   };
 
+  const crearRapido = () => {
+    const lineas = rapidoTxt.split("\n").map((l) => l.trim()).filter(Boolean);
+    if (!lineas.length) return;
+    lineas.forEach((l) => onCrear({ equipoId: "", descripcion: l, tipo: "correctivo", prioridad: "media", turno: rapidoTurno, supervisor: "" }));
+    setRapidoTxt(""); setRapidoOpen(false);
+  };
+
   const Chip = ({ activo, onClick, children }) => (
     <button onClick={onClick} style={{ fontFamily: body, fontWeight: 700, fontSize: 13, padding: "6px 12px", borderRadius: 999, border: `1.5px solid ${activo ? T.ink : T.line}`, background: activo ? T.ink : T.panel, color: activo ? T.bg : T.inkSoft, cursor: "pointer" }}>{children}</button>
   );
@@ -3287,11 +3321,31 @@ function Ordenes({ equipos, ordenes, onCrear, onActualizar, onEliminar }) {
     <div>
       <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 10, marginBottom: 10 }}>
         <h2 style={h2Style}>Órdenes de trabajo</h2>
-        <button onClick={() => setAbierto(!abierto)} style={{ ...btn(T.orange), marginLeft: "auto" }}>{abierto ? "Cerrar" : "+ Nueva orden"}</button>
+        <div style={{ marginLeft: "auto", display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <button onClick={() => { setRapidoOpen(!rapidoOpen); setAbierto(false); }} style={btnGhost(T.frio)}>⚡ Captura rápida</button>
+          <button onClick={() => { setAbierto(!abierto); setRapidoOpen(false); }} style={btn(T.orange)}>{abierto ? "Cerrar" : "+ Nueva orden"}</button>
+        </div>
       </div>
       <p style={{ fontSize: 13, color: T.inkSoft, margin: "0 0 14px", maxWidth: "72ch", lineHeight: 1.5 }}>
         El jefe crea la orden y la asigna a un turno. El supervisor de ese turno y su grupo la ven, la trabajan y la cierran.
       </p>
+
+      {rapidoOpen && (
+        <div style={{ background: T.panel, border: `1px solid ${T.line}`, borderLeft: `5px solid ${T.frio}`, borderRadius: 12, padding: 16, marginBottom: 18 }}>
+          <strong style={{ fontFamily: display, fontSize: 16, textTransform: "uppercase" }}>⚡ Captura rápida</strong>
+          <p style={{ fontSize: 12.5, color: T.inkSoft, margin: "4px 0 10px" }}>Elige el turno y escribe una tarea por línea, como en el chat. Cada línea se crea como una orden abierta.</p>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 10 }}>
+            {[["", "Sin turno"], ["A", "Turno A"], ["B", "Turno B"], ["C", "Turno C"], ["D", "Turno D"]].map(([k, l]) => (
+              <Chip key={k || "none"} activo={rapidoTurno === k} onClick={() => setRapidoTurno(k)}>{l}</Chip>
+            ))}
+          </div>
+          <textarea value={rapidoTxt} onChange={(e) => setRapidoTxt(e.target.value)} rows={4} placeholder={"VISCO-0142 no enfría\nRevisar breaker sala de control\nLimpiar filtros de RRHH"} style={{ ...inputStyle, width: "100%", fontFamily: body, resize: "vertical" }} />
+          <div style={{ display: "flex", gap: 10, marginTop: 10, flexWrap: "wrap" }}>
+            <button onClick={crearRapido} style={btn(T.orange)}>Crear órdenes</button>
+            <button onClick={() => setRapidoOpen(false)} style={btnGhost(T.inkSoft)}>Cancelar</button>
+          </div>
+        </div>
+      )}
 
       {abierto && (
         <div style={{ background: T.panel, border: `1px solid ${T.line}`, borderRadius: 12, padding: 16, marginBottom: 18 }}>
@@ -3338,11 +3392,11 @@ function Ordenes({ equipos, ordenes, onCrear, onActualizar, onEliminar }) {
         return (
           <div key={o.id} style={{ background: T.panel, border: `1px solid ${T.line}`, borderLeft: `5px solid ${priColor[o.prioridad] || T.steel}`, borderRadius: 12, padding: "14px 16px", marginBottom: 12 }}>
             <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, marginBottom: 6 }}>
-              <span style={{ fontFamily: body, fontWeight: 700, fontSize: 15, marginRight: "auto" }}>{etiqueta(eq)}</span>
+              <span style={{ fontFamily: body, fontWeight: 700, fontSize: 15, marginRight: "auto" }}>{eq ? etiqueta(eq) : (o.descripcion || "Orden")}</span>
               <span style={{ fontFamily: body, fontWeight: 700, fontSize: 11.5, padding: "2px 9px", borderRadius: 5, color: priColor[o.prioridad], border: `1px solid ${priColor[o.prioridad]}` }}>{cap(o.prioridad)}</span>
               <span style={{ fontFamily: body, fontWeight: 700, fontSize: 11.5, textTransform: "uppercase", letterSpacing: "0.03em", padding: "2px 10px", borderRadius: 999, color: estColor[o.estado], border: `1px solid ${estColor[o.estado]}` }}>{estLabel[o.estado]}</span>
             </div>
-            <p style={{ fontSize: 13.5, color: T.ink, margin: "2px 0 7px" }}>{o.descripcion}</p>
+            {eq && <p style={{ fontSize: 13.5, color: T.ink, margin: "2px 0 7px" }}>{o.descripcion}</p>}
             <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 16px", fontSize: 12.5, color: T.inkSoft, marginBottom: 10 }}>
               <span>Tipo: <b style={{ color: T.ink }}>{o.tipo === "preventivo" ? "Preventivo" : "Correctivo"}</b></span>
               <span>Turno: <b style={{ color: T.ink }}>{o.turno || "Por asignar"}</b>{o.supervisor ? <span> · Sup. <b style={{ color: T.ink }}>{o.supervisor}</b></span> : null}</span>
