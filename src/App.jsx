@@ -118,6 +118,7 @@ const TIPOS_EQUIPO = ["Split", "A/A ventana", "Central / compacto", "Aire de pre
 const CRITICIDAD = ["A", "B", "C"];
 const REFRIGERANTES = ["R-22", "R-410A", "R-32", "R-134a", "R-404A", "R-407C", "Otro", "No determinado"];
 const CAUSAS_FALLA = ["Fuga de refrigerante", "Falla de compresor", "Falla eléctrica / contactor", "Serpentín sucio / obstrucción", "Ventilador / motor", "Termostato / control", "Drenaje / condensado", "Otra"];
+const REV_HALLAZGOS = ["Encontrado apagado", "Desconfigurado", "Breaker abierto", "Termostato alterado", "Sin novedad", "Otra"];
 
 /* ---------- checklist de preventivo según tipo de equipo ---------- */
 const REPUESTOS_COMUNES = ["Capacitor / arranque", "Contactor", "Compresor", "Gas refrigerante", "Ventilador / motor", "Termostato / control", "Breaker / protección", "Tarjeta electrónica", "Filtro", "Tubería / conexión"];
@@ -1486,12 +1487,14 @@ function Equipos({ equipos, atenciones, lecturas, observaciones = [], foco, onAg
                                 return (
                                   <div key={a.id} style={{ display: "flex", gap: 10, alignItems: "flex-start", padding: "6px 0", borderBottom: `1px solid ${T.line}`, fontSize: 13 }}>
                                     <span style={{ fontFamily: mono, color: T.inkSoft, width: 82, flexShrink: 0 }}>{fmtF(a.fecha)}</span>
-                                    <span style={{ fontFamily: mono, fontSize: 11, fontWeight: 700, padding: "1px 8px", borderRadius: 10, color: "#fff", background: a.tipo === "preventiva" ? (String(a.nota || "").indexOf("[PARCIAL]") === 0 ? T.steel : T.ok) : T.danger, flexShrink: 0 }}>
-                                      {a.tipo === "preventiva" ? (String(a.nota || "").indexOf("[PARCIAL]") === 0 ? "PREV. PARCIAL" : "PREVENTIVO") : "CORRECTIVO"}
+                                    <span style={{ fontFamily: mono, fontSize: 11, fontWeight: 700, padding: "1px 8px", borderRadius: 10, color: "#fff", background: a.tipo === "preventiva" ? (String(a.nota || "").indexOf("[PARCIAL]") === 0 ? T.steel : T.ok) : a.tipo === "revision" ? T.frio : T.danger, flexShrink: 0 }}>
+                                      {a.tipo === "preventiva" ? (String(a.nota || "").indexOf("[PARCIAL]") === 0 ? "PREV. PARCIAL" : "PREVENTIVO") : a.tipo === "revision" ? "REVISIÓN" : "CORRECTIVO"}
                                     </span>
                                     <span style={{ flex: 1 }}>
                                       {a.tipo === "preventiva"
                                         ? `${nT} tarea${nT === 1 ? "" : "s"} del checklist`
+                                        : a.tipo === "revision"
+                                        ? (a.causa || "Revisión / ajuste")
                                         : (a.causa || "Falla") + (a.horasFuera ? ` · ${a.horasFuera} h fuera de servicio` : "")}
                                       {a.kgGas > 0 ? ` · ${a.kgGas} kg de gas` : ""}{a.presion > 0 ? ` · ${a.presion} psi` : ""}{a.tecnico ? ` · ${a.tecnico}` : ""}
                                       {a.nota && <div style={{ color: T.inkSoft }}>{a.nota}</div>}
@@ -1601,9 +1604,10 @@ function Registrar({ equipos, onAtencion, onLectura, preseleccion, onObservacion
 
   useEffect(() => {
     if (!editar) return;
+    const esRevE = editar.tipo === "revision";
     const esPrevE = editar.tipo === "preventiva";
-    setModo(esPrevE ? "preventiva" : "correctiva");
-    const causaEnLista = CAUSAS_FALLA.includes(editar.causa);
+    setModo(esRevE ? "revision" : esPrevE ? "preventiva" : "correctiva");
+    const causaEnLista = (esRevE ? REV_HALLAZGOS : CAUSAS_FALLA).includes(editar.causa);
     const notaLimpia = String(editar.nota || "").replace(/^\[PARCIAL\]\s*/, "");
     setF({
       equipoId: editar.equipoId || "", fecha: String(editar.fecha || hoy()).slice(0, 10),
@@ -1635,11 +1639,13 @@ function Registrar({ equipos, onAtencion, onLectura, preseleccion, onObservacion
 
   const esFalla = modo === "correctiva";
   const esPrev = modo === "preventiva";
+  const esRev = modo === "revision";
   const esLectura = modo === "lectura";
 
   const listo = f.equipoId && f.fecha && (
     (esFalla && f.causa && f.horasFuera !== "") ||
     (esPrev && (nHechas + extrasHechas) > 0) ||
+    (esRev && f.causa) ||
     (esLectura && f.valor !== "")
   );
 
@@ -1655,7 +1661,7 @@ function Registrar({ equipos, onAtencion, onLectura, preseleccion, onObservacion
       const notaFinal = (esPrev && !reinicia) ? ("[PARCIAL] " + f.nota.trim()).trim() : f.nota.trim();
       onActualizar({
         id: editId, equipoId: f.equipoId, tipo: modo, fecha: f.fecha,
-        causa: esFalla ? (f.causa === "Otra" && causaOtra.trim() ? causaOtra.trim() : f.causa) : "",
+        causa: (esFalla || esRev) ? (f.causa === "Otra" && causaOtra.trim() ? causaOtra.trim() : f.causa) : "",
         horasFuera: esFalla ? +f.horasFuera : 0,
         kgGas: f.kgGas === "" ? 0 : +f.kgGas, presion: f.presion === "" ? 0 : +f.presion,
         tecnico: f.tecnico.trim(), nota: notaFinal,
@@ -1669,7 +1675,7 @@ function Registrar({ equipos, onAtencion, onLectura, preseleccion, onObservacion
     }
     onAtencion({
       equipoId: f.equipoId, tipo: modo, fecha: f.fecha,
-      causa: esFalla ? (f.causa === "Otra" && causaOtra.trim() ? causaOtra.trim() : f.causa) : "", horasFuera: esFalla ? +f.horasFuera : 0,
+      causa: (esFalla || esRev) ? (f.causa === "Otra" && causaOtra.trim() ? causaOtra.trim() : f.causa) : "", horasFuera: esFalla ? +f.horasFuera : 0,
       kgGas: f.kgGas === "" ? 0 : +f.kgGas, presion: f.presion === "" ? 0 : +f.presion, tecnico: f.tecnico.trim(), nota: f.nota.trim(),
       tareas: esPrev ? [...tareas.filter((t) => checks[t]), ...extras.filter((x) => x.hecho).map((x) => x.texto)] : [],
       reinicia: esPrev ? reinicia : true,
@@ -1688,14 +1694,22 @@ function Registrar({ equipos, onAtencion, onLectura, preseleccion, onObservacion
 
   if (!equipos.length) return <p style={{ color: T.inkSoft }}>Primero registra un equipo en la pestaña <strong>Equipos</strong>.</p>;
 
-  const modos = [["correctiva", "Correctivo"], ["preventiva", "Preventivo"], ["lectura", "Lectura de temperatura"]];
+  const tipoLogico = esFalla ? "correctivo" : esRev ? "revision" : esLectura ? "lectura" : (reinicia ? "prev_total" : "prev_parcial");
+  const elegirTipo = (t) => {
+    if (t === "correctivo") setModo("correctiva");
+    else if (t === "prev_total") { setModo("preventiva"); setReinicia(true); }
+    else if (t === "prev_parcial") { setModo("preventiva"); setReinicia(false); }
+    else if (t === "revision") setModo("revision");
+    else if (t === "lectura") setModo("lectura");
+  };
+  const botonesTipo = [["correctivo", "Correctivo", T.danger], ["prev_total", "Prev. total", T.ok], ["prev_parcial", "Prev. parcial", T.steel], ["revision", "Revisión / ajuste", T.frio], ["lectura", "Lectura de temp.", T.orange]];
 
   return (
     <div style={{ maxWidth: 760 }}>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 14 }}>
-        {modos.map(([k, lbl]) => (
-          <button key={k} onClick={() => setModo(k)}
-            style={{ ...(modo === k ? btn(k === "correctiva" ? T.danger : k === "preventiva" ? T.ok : T.frio, true) : btnGhost(T.inkSoft)) }}>
+        {botonesTipo.map(([k, lbl, col]) => (
+          <button key={k} onClick={() => elegirTipo(k)}
+            style={{ ...(tipoLogico === k ? btn(col, true) : btnGhost(T.inkSoft)) }}>
             {lbl}
           </button>
         ))}
@@ -1704,11 +1718,13 @@ function Registrar({ equipos, onAtencion, onLectura, preseleccion, onObservacion
       <section style={{ background: T.panel, border: `1.5px solid ${T.line}`, borderRadius: 8, padding: 16 }}>
         {editId && <div style={{ background: "rgba(74,74,70,0.10)", border: `1.5px solid ${T.steel}`, borderRadius: 8, padding: "8px 12px", marginBottom: 10, fontSize: 13 }}>✎ Editando un registro existente. Corrige los datos y pulsa <strong>Guardar cambios</strong>.</div>}
         <h2 style={h2Style}>
-          {esFalla ? "Registrar mantenimiento correctivo" : esPrev ? "Registrar preventivo ejecutado" : "Registrar lectura de temperatura"}
+          {esFalla ? "Registrar mantenimiento correctivo" : esRev ? "Registrar revisión / ajuste" : esPrev ? (reinicia ? "Registrar preventivo total" : "Registrar preventivo parcial") : "Registrar lectura de temperatura"}
           <Ayuda texto={esFalla
             ? "El equipo falló y se reparó: registra la causa raíz, las horas que estuvo fuera de servicio, el técnico y el gas usado si hubo recarga. Alimenta la disponibilidad, el Pareto y el control de refrigerante."
+            : esRev
+            ? "Revisión o ajuste operativo SIN falla del equipo (se encontró apagado, desconfigurado, se reinició o ajustó). Queda en el historial pero NO cuenta como falla en el Pareto ni reinicia el ciclo de preventivo."
             : esPrev
-            ? "Mantenimiento programado ejecutado: marca las tareas del checklist que se realizaron. Al guardar, el semáforo del equipo se reinicia y las tareas quedan en el historial como evidencia del trabajo."
+            ? "Mantenimiento programado ejecutado: marca las tareas del checklist. En 'Prev. total' el semáforo del equipo se reinicia; en 'Prev. parcial' NO se reinicia y se deja un pendiente de preventivo completo."
             : "Toma rápida de temperatura del equipo (termómetro o display). Si está fuera del rango objetivo definido en la ficha, el tablero lo alertará — detectar la desviación es anticiparse a la falla."} />
         </h2>
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 8 }}>
@@ -1725,22 +1741,24 @@ function Registrar({ equipos, onAtencion, onLectura, preseleccion, onObservacion
             <input style={inputStyle} value={f.tecnico} onChange={set("tecnico")} placeholder="J. Pérez" />
           </Field>
 
-          {esFalla && (
+          {(esFalla || esRev) && (
             <>
-              <Field label="Causa de la falla" ancho={200}>
+              <Field label={esRev ? "Hallazgo" : "Causa de la falla"} ancho={200}>
                 <select style={inputStyle} value={f.causa} onChange={set("causa")}>
                   <option value="">Selecciona…</option>
-                  {CAUSAS_FALLA.map((c) => <option key={c}>{c}</option>)}
+                  {(esRev ? REV_HALLAZGOS : CAUSAS_FALLA).map((c) => <option key={c}>{c}</option>)}
                 </select>
               </Field>
               {f.causa === "Otra" && (
-                <Field label="¿Cuál fue la falla?" ancho={240} ayuda="Escribe la falla exacta para que quede registrada tal cual y no como «Otra». Así el análisis y el Pareto la reflejan con su nombre real.">
-                  <input style={inputStyle} value={causaOtra} onChange={(e) => setCausaOtra(e.target.value)} placeholder="Ej: capacitor de arranque dañado" />
+                <Field label={esRev ? "¿Qué se encontró?" : "¿Cuál fue la falla?"} ancho={240} ayuda="Escríbelo tal cual para que quede registrado con su nombre real en el análisis.">
+                  <input style={inputStyle} value={causaOtra} onChange={(e) => setCausaOtra(e.target.value)} placeholder={esRev ? "Ej: se encontró en modo ventilador" : "Ej: capacitor de arranque dañado"} />
                 </Field>
               )}
-              <Field label="Horas fuera de servicio" ayuda="Desde que dejó de funcionar (o se reportó) hasta quedar operativo. Si duró dos días, son 48.">
-                <input style={inputStyle} type="number" min="0" step="0.5" value={f.horasFuera} onChange={set("horasFuera")} placeholder="4" />
-              </Field>
+              {esFalla && (
+                <Field label="Horas fuera de servicio" ayuda="Desde que dejó de funcionar (o se reportó) hasta quedar operativo. Si duró dos días, son 48.">
+                  <input style={inputStyle} type="number" min="0" step="0.5" value={f.horasFuera} onChange={set("horasFuera")} placeholder="4" />
+                </Field>
+              )}
             </>
           )}
 
@@ -1750,13 +1768,13 @@ function Registrar({ equipos, onAtencion, onLectura, preseleccion, onObservacion
             </Field>
           )}
 
-          {!esLectura && (
+          {(esFalla || esPrev) && (
             <Field label="Refrigerante cargado (kg)" ayuda="Si se recargó gas, anota los kilos. El sistema acumula el consumo por equipo: un equipo que pide gas todos los meses tiene una fuga crónica — dato clave para justificar su reparación de fondo o reemplazo.">
               <input style={inputStyle} type="number" min="0" step="0.1" value={f.kgGas} onChange={set("kgGas")} placeholder="0" />
             </Field>
           )}
 
-          {!esLectura && (
+          {(esFalla || esPrev) && (
             <Field label="Presión final (psi)" ayuda="Presión a la que quedó el sistema tras la atención (lectura de diagnóstico). Es distinta de los kilos de gas: los kg son la cantidad cargada; los psi son la presión de operación. Opcional.">
               <input style={inputStyle} type="number" min="0" step="1" value={f.presion} onChange={set("presion")} placeholder="Ej: 110" />
             </Field>
@@ -2707,7 +2725,7 @@ function Analisis({ equipos, equiposActivos, atenciones, lecturas, jornadas, onE
     try {
       const XLSX = await cargarXLSX();
       const areaDe = (id) => { const e = equipoDe(id); return e ? gerenciaDe(e) : ""; };
-      const fAll = atenciones.filter((a) => a.tipo !== "preventiva");
+      const fAll = atenciones.filter((a) => a.tipo === "correctiva");
       const pAll = atenciones.filter((a) => a.tipo === "preventiva");
       const nEq = equipos.length;
       const horasFueraAll = fAll.reduce((s, a) => s + (+a.horasFuera || 0), 0);
@@ -2723,7 +2741,7 @@ function Analisis({ equipos, equiposActivos, atenciones, lecturas, jornadas, onE
       equipos.forEach((e) => { crit[e.criticidad] = (crit[e.criticidad] || 0) + 1; });
 
       const inv = eqAct.slice().sort((a, b) => gerenciaDe(a).localeCompare(gerenciaDe(b)) || String(a.nombre).localeCompare(String(b.nombre))).map((e) => ({ "Área/Gerencia": gerenciaDe(e), "Código": e.nombre, "Ubicación": e.ubicacion, "Tipo": e.tipo, "Capacidad": e.capacidad, "Serial": e.serial, "Refrigerante": e.refrigerante, "Criticidad": e.criticidad, "Frecuencia (días)": e.intervaloDias, "Último preventivo": e.ultimoPrev, "Temp mín": e.tempMin, "Temp máx": e.tempMax }));
-      const hist = atenciones.slice().sort((a, b) => areaDe(a.equipoId).localeCompare(areaDe(b.equipoId)) || String(b.fecha).localeCompare(String(a.fecha))).map((a) => ({ "Fecha": a.fecha, "Área": areaDe(a.equipoId), "Equipo": nombre(a.equipoId), "Tipo": a.tipo === "preventiva" ? "Preventivo" : "Falla", "Causa": a.causa, "Horas fuera": a.horasFuera, "Kg gas": a.kgGas, "Presión (psi)": a.presion || "", "Técnico": a.tecnico, "Nota": a.nota, "Tareas del checklist": (a.tareas || []).join(" · "), "Repuestos": (a.repuestos || []).join(" · ") }));
+      const hist = atenciones.slice().sort((a, b) => areaDe(a.equipoId).localeCompare(areaDe(b.equipoId)) || String(b.fecha).localeCompare(String(a.fecha))).map((a) => ({ "Fecha": a.fecha, "Área": areaDe(a.equipoId), "Equipo": nombre(a.equipoId), "Tipo": a.tipo === "preventiva" ? "Preventivo" : a.tipo === "revision" ? "Revisión" : "Falla", "Causa": a.causa, "Horas fuera": a.horasFuera, "Kg gas": a.kgGas, "Presión (psi)": a.presion || "", "Técnico": a.tecnico, "Nota": a.nota, "Tareas del checklist": (a.tareas || []).join(" · "), "Repuestos": (a.repuestos || []).join(" · ") }));
       const resumen = [
         { "Indicador": "Total de equipos", "Valor": nEq },
         { "Indicador": "Criticidad A", "Valor": crit.A || 0 },
