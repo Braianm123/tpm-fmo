@@ -736,9 +736,9 @@ export default function TPMFMO() {
   return (
     <div data-theme={tema} style={{ minHeight: "100vh", background: T.bg, fontFamily: body, color: T.ink }}>
       <style>{`@import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
-        :root{--c-bg:#F2F2F0;--c-panel:#FFFFFF;--c-ink:#141414;--c-inkSoft:#5C5C58;--c-line:#DAD9D4;--c-steel:#4A4A46;--c-frio:#B98600;--c-orange:#F2B705;--c-ok:#2E8B57;--c-warn:#D9A404;--c-danger:#C1272D;--c-inpbg:#FAFBFC;}
-        [data-theme="oscuro"]{--c-bg:#13161A;--c-panel:#1C2026;--c-ink:#E9ECEF;--c-inkSoft:#9BA3AD;--c-line:#2C323A;--c-steel:#8C939C;--c-frio:#E8A81B;--c-orange:#F2B705;--c-ok:#45B877;--c-warn:#E6B52E;--c-danger:#E0565B;--c-inpbg:#121922;}
-        @media (prefers-color-scheme: dark){[data-theme="auto"]{--c-bg:#13161A;--c-panel:#1C2026;--c-ink:#E9ECEF;--c-inkSoft:#9BA3AD;--c-line:#2C323A;--c-steel:#8C939C;--c-frio:#E8A81B;--c-orange:#F2B705;--c-ok:#45B877;--c-warn:#E6B52E;--c-danger:#E0565B;--c-inpbg:#121922;}}
+        :root{--c-bg:#F2F2F0;--c-panel:#FFFFFF;--c-ink:#141414;--c-inkSoft:#5C5C58;--c-line:#DAD9D4;--c-steel:#4A4A46;--c-frio:#B98600;--c-orange:#F2B705;--c-ok:#2E8B57;--c-warn:#D9A404;--c-danger:#C1272D;--c-inpbg:#FAFBFC;--c-soft:#F4F8FB;--c-soft2:#E4EBF0;--c-warnbg:#FFF7E0;}
+        [data-theme="oscuro"]{--c-bg:#13161A;--c-panel:#1C2026;--c-ink:#E9ECEF;--c-inkSoft:#9BA3AD;--c-line:#2C323A;--c-steel:#8C939C;--c-frio:#E8A81B;--c-orange:#F2B705;--c-ok:#45B877;--c-warn:#E6B52E;--c-danger:#E0565B;--c-inpbg:#121922;--c-soft:#20262E;--c-soft2:#272E37;--c-warnbg:#2E2912;}
+        @media (prefers-color-scheme: dark){[data-theme="auto"]{--c-bg:#13161A;--c-panel:#1C2026;--c-ink:#E9ECEF;--c-inkSoft:#9BA3AD;--c-line:#2C323A;--c-steel:#8C939C;--c-frio:#E8A81B;--c-orange:#F2B705;--c-ok:#45B877;--c-warn:#E6B52E;--c-danger:#E0565B;--c-inpbg:#121922;--c-soft:#20262E;--c-soft2:#272E37;--c-warnbg:#2E2912;}}
         input:focus, select:focus { border-color: ${T.steel} !important; }\n        @media (max-width: 640px) { .logo-fmo { height: 44px !important; } .fila-alerta-ubic { display: none !important; } } @media (min-width: 641px) { .fila-alerta-ubic-movil { display: none !important; } }`}</style>
 
       <header style={{ background: "#0D0D0D", color: "#fff", padding: "16px 16px 0" }}>
@@ -1130,7 +1130,7 @@ function Tablero({ equipos, atenciones, lecturas, observaciones = [], alertasPre
                       const ind = indicadoresEquipo(e, atenciones, lecturas);
                       const lect = ind.ultLectura;
                       return (
-                        <div key={e.id} style={{ display: "flex", background: "#FAFBFC", border: `1.5px solid ${T.line}`, borderRadius: 8, overflow: "hidden", marginTop: 8 }}>
+                        <div key={e.id} style={{ display: "flex", background: "var(--c-inpbg,#FAFBFC)", border: `1.5px solid ${T.line}`, borderRadius: 8, overflow: "hidden", marginTop: 8 }}>
                           <Franja color={s.color} />
                           <div style={{ padding: "12px 14px", flex: 1 }}>
                             <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
@@ -1372,7 +1372,7 @@ function Equipos({ equipos, atenciones, lecturas, observaciones = [], foco, onAg
                   const nFallas = hist.length - nPrev;
                   const verHist = !!histAbierto[e.id];
                   return (
-                    <div key={e.id} style={{ display: "flex", background: "#FAFBFC", border: `1.5px solid ${T.line}`, borderRadius: 8, overflow: "hidden", marginTop: 8 }}>
+                    <div key={e.id} style={{ display: "flex", background: "var(--c-inpbg,#FAFBFC)", border: `1.5px solid ${T.line}`, borderRadius: 8, overflow: "hidden", marginTop: 8 }}>
                       <Franja color={s.color} />
                       <div style={{ padding: 14, flex: 1 }}>
                         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 6 }}>
@@ -1454,7 +1454,7 @@ function Equipos({ equipos, atenciones, lecturas, observaciones = [], foco, onAg
                         {verHist && (
                           <div style={{ marginTop: 10, borderTop: `1px solid ${T.line}`, paddingTop: 8 }}>
                             {presiones.length > 0 && (
-                              <div style={{ marginBottom: 12, padding: "8px 10px", background: "#F4F8FB", border: `1px solid ${T.line}`, borderRadius: 6 }}>
+                              <div style={{ marginBottom: 12, padding: "8px 10px", background: "var(--c-soft,#F4F8FB)", border: `1px solid ${T.line}`, borderRadius: 6 }}>
                                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", flexWrap: "wrap", gap: 6 }}>
                                   <strong style={{ fontFamily: mono, fontSize: 12, color: T.steel }}>TENDENCIA DE PRESIÓN</strong>
                                   {presiones.length >= 2 && (() => {
@@ -1468,7 +1468,7 @@ function Equipos({ equipos, atenciones, lecturas, observaciones = [], foco, onAg
                                   {(() => { const mx = Math.max(...presiones.map((p) => p.presion)) || 1; return presiones.map((p) => (
                                     <div key={p.id} style={{ display: "flex", alignItems: "center", gap: 8, fontFamily: mono, fontSize: 11.5 }}>
                                       <span style={{ color: T.inkSoft, width: 70, flexShrink: 0 }}>{fmtF(p.fecha)}</span>
-                                      <span style={{ flex: 1, height: 12, background: "#E4EBF0", borderRadius: 3, overflow: "hidden" }}>
+                                      <span style={{ flex: 1, height: 12, background: "var(--c-soft2,#E4EBF0)", borderRadius: 3, overflow: "hidden" }}>
                                         <span style={{ display: "block", height: "100%", width: `${(p.presion / mx) * 100}%`, background: T.steel, borderRadius: 3 }} />
                                       </span>
                                       <span style={{ width: 56, textAlign: "right", fontWeight: 700, color: T.ink }}>{p.presion} psi</span>
@@ -1776,7 +1776,7 @@ function Registrar({ equipos, onAtencion, onLectura, preseleccion, onObservacion
         </div>
 
         {esPrev && eq && (
-          <div style={{ marginTop: 14, border: `1.5px solid ${T.line}`, borderRadius: 8, padding: 14, background: "#FAFBFC" }}>
+          <div style={{ marginTop: 14, border: `1.5px solid ${T.line}`, borderRadius: 8, padding: 14, background: "var(--c-inpbg,#FAFBFC)" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 6, marginBottom: 8 }}>
               <strong style={{ fontFamily: display, fontSize: 17, textTransform: "uppercase" }}>
                 Checklist · {eq.tipo}
@@ -1828,7 +1828,7 @@ function Registrar({ equipos, onAtencion, onLectura, preseleccion, onObservacion
         )}
 
         {(esFalla || esPrev) && eq && (
-          <div style={{ marginTop: 14, border: `1.5px solid ${T.line}`, borderRadius: 8, padding: 14, background: "#FAFBFC" }}>
+          <div style={{ marginTop: 14, border: `1.5px solid ${T.line}`, borderRadius: 8, padding: 14, background: "var(--c-inpbg,#FAFBFC)" }}>
             <strong style={{ fontFamily: display, fontSize: 16, textTransform: "uppercase" }}>Repuestos utilizados <span style={{ fontFamily: mono, fontSize: 12, color: T.inkSoft, textTransform: "none" }}>(opcional)</span></strong>
             <div style={{ display: "flex", flexWrap: "wrap", gap: "2px 14px", marginTop: 8 }}>
               {REPUESTOS_COMUNES.map((r) => (
@@ -1975,7 +1975,7 @@ function Jornadas({ equipos, jornadas, onRegistrar, onEliminar, onActualizar }) 
           <Ayuda texto="Una jornada documenta el mantenimiento preventivo de un área que se atiende en uno o varios días (como los informes del área). Selecciona el área, el rango de fechas, marca los equipos que se atendieron y el checklist de tareas realizadas. Al guardar, se genera un preventivo individual por cada equipo marcado (con su checklist), de modo que la jornada también alimenta el historial y los indicadores del estudio. Las fotos son solo para el informe del momento y no se guardan en la nube." />
         </h2>
         {editId && (
-          <div style={{ marginTop: 10, padding: "8px 12px", background: "#FFF7E0", border: `1.5px solid ${T.orange}`, borderRadius: 8, fontFamily: mono, fontSize: 13 }}>
+          <div style={{ marginTop: 10, padding: "8px 12px", background: "var(--c-warnbg,#FFF7E0)", border: `1.5px solid ${T.orange}`, borderRadius: 8, fontFamily: mono, fontSize: 13 }}>
             Editando la jornada de <strong>{editando ? editando.gerencia : ""}</strong>. Los equipos aparecen marcados como se registraron; quita o agrega los que necesites y pulsa «Actualizar jornada».
           </div>
         )}
@@ -2004,7 +2004,7 @@ function Jornadas({ equipos, jornadas, onRegistrar, onEliminar, onActualizar }) 
         </div>
 
         {f.gerencia && totalArea > 0 && (
-          <div style={{ marginTop: 14, padding: "12px 14px", background: "#FAFBFC", border: `1.5px solid ${T.line}`, borderRadius: 8 }}>
+          <div style={{ marginTop: 14, padding: "12px 14px", background: "var(--c-inpbg,#FAFBFC)", border: `1.5px solid ${T.line}`, borderRadius: 8 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
               <strong style={{ fontFamily: display, fontSize: 15, textTransform: "uppercase", color: T.inkSoft }}>Equipos atendidos ({nSel} / {totalArea})</strong>
               <span style={{ display: "flex", gap: 6 }}>
@@ -2024,7 +2024,7 @@ function Jornadas({ equipos, jornadas, onRegistrar, onEliminar, onActualizar }) 
         )}
 
         {nSel > 0 && (
-          <div style={{ marginTop: 14, border: `1.5px solid ${T.line}`, borderRadius: 8, padding: 14, background: "#FAFBFC" }}>
+          <div style={{ marginTop: 14, border: `1.5px solid ${T.line}`, borderRadius: 8, padding: 14, background: "var(--c-inpbg,#FAFBFC)" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 6, marginBottom: 8 }}>
               <strong style={{ fontFamily: display, fontSize: 16, textTransform: "uppercase" }}>Checklist de la jornada</strong>
               <span style={{ fontFamily: mono, fontSize: 13, color: nHechas === JORNADA_CHECKLIST.length ? T.ok : T.inkSoft }}>{nHechas} / {JORNADA_CHECKLIST.length} tareas</span>
@@ -2089,7 +2089,7 @@ function Jornadas({ equipos, jornadas, onRegistrar, onEliminar, onActualizar }) 
                       <button
                         onClick={() => onEliminar(j.id)}
                         title="Eliminar jornada"
-                        style={{ background: "none", border: "none", cursor: "pointer", color: T.bad, fontFamily: mono, fontSize: 12.5, fontWeight: 600, padding: "2px 6px" }}
+                        style={{ background: "none", border: "none", cursor: "pointer", color: T.danger, fontFamily: mono, fontSize: 12.5, fontWeight: 600, padding: "2px 6px" }}
                       >
                         Eliminar
                       </button>
@@ -2116,7 +2116,7 @@ function Jornadas({ equipos, jornadas, onRegistrar, onEliminar, onActualizar }) 
                       {caps.length > 0 && (
                         <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
                           {caps.map((c) => (
-                            <span key={c.capacidad} style={{ fontFamily: mono, fontSize: 11.5, padding: "2px 9px", borderRadius: 6, background: "#EAF3FA", border: `1px solid ${T.line}` }}>{c.n} de {c.capacidad}</span>
+                            <span key={c.capacidad} style={{ fontFamily: mono, fontSize: 11.5, padding: "2px 9px", borderRadius: 6, background: "var(--c-soft,#EAF3FA)", border: `1px solid ${T.line}` }}>{c.n} de {c.capacidad}</span>
                           ))}
                         </div>
                       )}
@@ -2322,7 +2322,7 @@ function AiresMontados({ aires, onRegistrar, onEliminar, onAlPlan, onActualizar 
         {(porTipo.length > 0 || porMarca.length > 0) && (
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 10 }}>
             {porTipo.map(([t, n]) => <span key={"t" + t} style={chip}>{t}: {n}</span>)}
-            {porMarca.map(([m, n]) => <span key={"m" + m} style={{ ...chip, background: "#FFF7E0" }}>{m}: {n}</span>)}
+            {porMarca.map(([m, n]) => <span key={"m" + m} style={{ ...chip, background: "var(--c-warnbg,#FFF7E0)" }}>{m}: {n}</span>)}
           </div>
         )}
       </section>
@@ -2331,7 +2331,7 @@ function AiresMontados({ aires, onRegistrar, onEliminar, onAlPlan, onActualizar 
       <section style={{ background: T.panel, border: `1.5px solid ${T.line}`, borderRadius: 8, padding: 16 }}>
         <h2 style={h2Style}>{editId ? "Editar equipo instalado" : "Registrar equipo instalado"}</h2>
         {editId && (
-          <div style={{ marginTop: 8, padding: "8px 12px", background: "#FFF7E0", border: `1.5px solid ${T.orange}`, borderRadius: 8, fontFamily: mono, fontSize: 13 }}>
+          <div style={{ marginTop: 8, padding: "8px 12px", background: "var(--c-warnbg,#FFF7E0)", border: `1.5px solid ${T.orange}`, borderRadius: 8, fontFamily: mono, fontSize: 13 }}>
             Editando el equipo instalado en <strong>{f.lugar || "—"}</strong>. Modifica los datos y pulsa «Actualizar equipo instalado».
           </div>
         )}
@@ -3303,7 +3303,7 @@ function Guia({ onVaciar, onReal }) {
   );
 
   const Tarjeta = ({ color, titulo, children }) => (
-    <div style={{ display: "flex", border: `1.5px solid ${T.line}`, borderRadius: 8, overflow: "hidden", marginBottom: 10, background: "#FAFBFC" }}>
+    <div style={{ display: "flex", border: `1.5px solid ${T.line}`, borderRadius: 8, overflow: "hidden", marginBottom: 10, background: "var(--c-inpbg,#FAFBFC)" }}>
       <Franja color={color} />
       <div style={{ padding: "10px 14px" }}>
         <strong style={{ fontFamily: display, fontSize: 16, textTransform: "uppercase", color }}>{titulo}</strong>
