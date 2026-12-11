@@ -13,9 +13,9 @@ import { createClient } from "@supabase/supabase-js";
    ============================================================ */
 
 const T = {
-  bg: "#F2F2F0", panel: "#FFFFFF", ink: "#141414", inkSoft: "#5C5C58",
-  line: "#DAD9D4", steel: "#4A4A46", frio: "#B98600", orange: "#F2B705",
-  ok: "#2E8B57", warn: "#D9A404", danger: "#C1272D",
+  bg: "var(--c-bg,#F2F2F0)", panel: "var(--c-panel,#FFFFFF)", ink: "var(--c-ink,#141414)", inkSoft: "var(--c-inkSoft,#5C5C58)",
+  line: "var(--c-line,#DAD9D4)", steel: "var(--c-steel,#4A4A46)", frio: "var(--c-frio,#B98600)", orange: "var(--c-orange,#F2B705)",
+  ok: "var(--c-ok,#2E8B57)", warn: "var(--c-warn,#D9A404)", danger: "var(--c-danger,#C1272D)",
 };
 const display = "'Barlow Condensed', 'Arial Narrow', sans-serif";
 const body = "'IBM Plex Sans', system-ui, sans-serif";
@@ -303,6 +303,8 @@ export default function TPMFMO() {
   const [focoEquipo, setFocoEquipo] = useState(null); /* saltar a un equipo concreto desde las alertas */
   const [editAtencion, setEditAtencion] = useState(null); /* atención que se está editando */
   const [tab, setTab] = useState("tablero");
+  const [tema, setTema] = useState(() => { try { return localStorage.getItem("tpm_tema") || "auto"; } catch (e) { return "auto"; } });
+  const cambiarTema = (t) => { setTema(t); try { localStorage.setItem("tpm_tema", t); } catch (e) {} };
   const [aviso, setAviso] = useState(null);
   const [cargado, setCargado] = useState(false);
   const [enLinea, setEnLinea] = useState(typeof navigator !== "undefined" ? navigator.onLine : true);
@@ -695,8 +697,11 @@ export default function TPMFMO() {
   if (!cargado) return <PantallaMensaje titulo="TPM FMO" texto="Cargando los datos del área…" />;
 
   return (
-    <div style={{ minHeight: "100vh", background: T.bg, fontFamily: body, color: T.ink }}>
+    <div data-theme={tema} style={{ minHeight: "100vh", background: T.bg, fontFamily: body, color: T.ink }}>
       <style>{`@import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
+        :root{--c-bg:#F2F2F0;--c-panel:#FFFFFF;--c-ink:#141414;--c-inkSoft:#5C5C58;--c-line:#DAD9D4;--c-steel:#4A4A46;--c-frio:#B98600;--c-orange:#F2B705;--c-ok:#2E8B57;--c-warn:#D9A404;--c-danger:#C1272D;}
+        [data-theme="oscuro"]{--c-bg:#13161A;--c-panel:#1C2026;--c-ink:#E9ECEF;--c-inkSoft:#9BA3AD;--c-line:#2C323A;--c-steel:#8C939C;--c-frio:#E8A81B;--c-orange:#F2B705;--c-ok:#45B877;--c-warn:#E6B52E;--c-danger:#E0565B;}
+        @media (prefers-color-scheme: dark){[data-theme="auto"]{--c-bg:#13161A;--c-panel:#1C2026;--c-ink:#E9ECEF;--c-inkSoft:#9BA3AD;--c-line:#2C323A;--c-steel:#8C939C;--c-frio:#E8A81B;--c-orange:#F2B705;--c-ok:#45B877;--c-warn:#E6B52E;--c-danger:#E0565B;}}
         input:focus, select:focus { border-color: ${T.steel} !important; }\n        @media (max-width: 640px) { .logo-fmo { height: 44px !important; } .fila-alerta-ubic { display: none !important; } } @media (min-width: 641px) { .fila-alerta-ubic-movil { display: none !important; } }`}</style>
 
       <header style={{ background: "#0D0D0D", color: "#fff", padding: "16px 16px 0" }}>
@@ -705,13 +710,18 @@ export default function TPMFMO() {
             <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
               <span>
                 <h1 style={{ fontFamily: display, fontWeight: 700, fontSize: 32, margin: 0, letterSpacing: "0.02em", textTransform: "uppercase", lineHeight: 1 }}>
-                  TPM FMO <span style={{ color: T.orange }}>· Refrigeración</span>
+                  TPM FMO <span style={{ color: T.orange }}>· Mantenimiento Preventivo Total</span>
                 </h1>
-                <span style={{ fontFamily: mono, fontSize: 12, color: "#B5B5B0", display: "block", marginTop: 4 }}>
-                  Servicios Industriales
-                </span>
               </span>
               <span style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: 12, flexWrap: "wrap", justifyContent: "flex-end" }}>
+                <span style={{ display: "inline-flex", border: "1px solid #3A3A37", borderRadius: 6, overflow: "hidden" }}>
+                  {[["claro", "Claro"], ["oscuro", "Oscuro"], ["auto", "Auto"]].map(([k, l]) => (
+                    <button key={k} onClick={() => cambiarTema(k)}
+                      style={{ background: tema === k ? T.orange : "transparent", color: tema === k ? "#141414" : "#B5B5B0", border: "none", padding: "4px 10px", fontFamily: display, fontSize: 12, letterSpacing: "0.04em", textTransform: "uppercase", cursor: "pointer" }}>
+                      {l}
+                    </button>
+                  ))}
+                </span>
                 <span
                   title={enLinea ? "Conectado a la nube" : "Los registros se guardan en el dispositivo y subirán al volver la conexión"}
                   style={{ fontFamily: mono, fontSize: 11, padding: "3px 8px", borderRadius: 4,
@@ -727,12 +737,7 @@ export default function TPMFMO() {
               </span>
             </div>
           </div>
-          <p style={{ margin: "10px 0 14px", fontSize: 13, color: "#B5B5B0", maxWidth: 640 }}>
-            Sistema de gestión de mantenimiento preventivo para los equipos de refrigeración de Ferrominera.
-            Inventario por área, preventivos por calendario con checklist guiado, control de temperatura y refrigerante,
-            equipos instalados, bitácora de pendientes por equipo e indicadores de confiabilidad como MTBF, disponibilidad
-            y equipos reincidentes, a partir del historial de fallas.
-          </p>
+          <div style={{ height: 14 }} />
           <nav style={{ display: "flex", gap: 2, flexWrap: "wrap" }}>
             {tabs.map(([k, lbl]) => (
               <button key={k} onClick={() => setTab(k)}
