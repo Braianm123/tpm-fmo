@@ -102,6 +102,18 @@ const deObservacionDB = (r) => ({
   autor: r.autor || "", origen: r.origen || "manual", creado: r.creado || "", resuelto: r.resuelto || "",
 }); /* CVG | Ferrominera Orinoco, lockup oficial en blanco */
 
+/* órdenes de trabajo */
+const aOrdenDB = (o, userId) => ({
+  id: o.id, user_id: userId, equipo_id: o.equipoId, descripcion: o.descripcion || "", tipo: o.tipo || "correctivo",
+  prioridad: o.prioridad || "media", estado: o.estado || "abierta", turno: o.turno || "", supervisor: o.supervisor || "",
+  tecnico: o.tecnico || "", fecha_creada: o.fechaCreada || null, fecha_vence: o.fechaVence || null, nota: o.nota || "",
+});
+const deOrdenDB = (r) => ({
+  id: r.id, equipoId: r.equipo_id, descripcion: r.descripcion || "", tipo: r.tipo || "correctivo",
+  prioridad: r.prioridad || "media", estado: r.estado || "abierta", turno: r.turno || "", supervisor: r.supervisor || "",
+  tecnico: r.tecnico || "", fechaCreada: r.fecha_creada || "", fechaVence: r.fecha_vence || "", nota: r.nota || "",
+});
+
 const TIPOS_EQUIPO = ["Split", "A/A ventana", "Central / compacto", "Aire de precisión", "Cava / cuarto frío", "Chiller", "Nevera / congelador", "Bebedero", "Otro"];
 const CRITICIDAD = ["A", "B", "C"];
 const REFRIGERANTES = ["R-22", "R-410A", "R-32", "R-134a", "R-404A", "R-407C", "Otro", "No determinado"];
@@ -222,7 +234,7 @@ const Field = ({ label, ayuda, children, ancho }) => (
   </label>
 );
 
-const inputStyle = { padding: "9px 10px", border: `1.5px solid ${T.line}`, borderRadius: 6, fontFamily: mono, fontSize: 14, color: T.ink, background: "#FAFBFC", outline: "none", width: "100%", boxSizing: "border-box" };
+const inputStyle = { padding: "9px 10px", border: `1.5px solid ${T.line}`, borderRadius: 6, fontFamily: mono, fontSize: 14, color: T.ink, background: "var(--c-inpbg,#FAFBFC)", outline: "none", width: "100%", boxSizing: "border-box" };
 const btn = (bg, small) => ({ padding: small ? "6px 12px" : "10px 18px", background: bg, color: bg === T.orange || bg === T.warn ? "#141414" : "#fff", border: "none", borderRadius: 6, fontFamily: display, fontWeight: 600, fontSize: small ? 14 : 17, letterSpacing: "0.04em", textTransform: "uppercase", cursor: "pointer" });
 const btnGhost = (color) => ({ padding: "6px 12px", background: "transparent", color, border: `1.5px solid ${color}`, borderRadius: 6, fontFamily: display, fontWeight: 600, fontSize: 14, letterSpacing: "0.04em", textTransform: "uppercase", cursor: "pointer" });
 const h2Style = { fontFamily: display, fontSize: 22, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.04em", margin: "0 0 10px", borderBottom: `3px solid ${T.orange}`, display: "inline-block", paddingBottom: 2 };
@@ -299,6 +311,7 @@ export default function TPMFMO() {
   const [jornadas, setJornadas] = useState([]);
   const [aires, setAires] = useState([]);
   const [observaciones, setObservaciones] = useState([]);
+  const [ordenes, setOrdenes] = useState([]);
   const [preseleccion, setPreseleccion] = useState(null); /* equipo elegido desde su tarjeta para registrar falla/preventivo */
   const [focoEquipo, setFocoEquipo] = useState(null); /* saltar a un equipo concreto desde las alertas */
   const [editAtencion, setEditAtencion] = useState(null); /* atención que se está editando */
@@ -398,10 +411,14 @@ export default function TPMFMO() {
           const ob = await supabase.from("observaciones").select("*").order("creado", { ascending: false });
           if (!ob.error && ob.data) setObservaciones(ob.data.map(deObservacionDB));
         } catch (e3) { /* tabla de observaciones aún no creada */ }
+        try {
+          const or = await supabase.from("ordenes").select("*").order("creado", { ascending: false });
+          if (!or.error && or.data) setOrdenes(or.data.map(deOrdenDB));
+        } catch (e4) { /* tabla de ordenes aún no creada */ }
       } catch (e) {
         try {
           const c = JSON.parse(localStorage.getItem(claveCache));
-          if (c) { setEquipos(c.equipos || []); setAtenciones(c.atenciones || []); setLecturas(c.lecturas || []); setJornadas(c.jornadas || []); setAires(c.aires || []); setObservaciones(c.observaciones || []); }
+          if (c) { setEquipos(c.equipos || []); setAtenciones(c.atenciones || []); setLecturas(c.lecturas || []); setJornadas(c.jornadas || []); setAires(c.aires || []); setObservaciones(c.observaciones || []); setOrdenes(c.ordenes || []); }
         } catch (e2) { /* sin caché */ }
       }
       setPendientes(leerOutbox().length);
@@ -413,8 +430,8 @@ export default function TPMFMO() {
   /* ---- caché local ---- */
   useEffect(() => {
     if (!cargado || !claveCache) return;
-    try { localStorage.setItem(claveCache, JSON.stringify({ equipos, atenciones, lecturas, jornadas, aires, observaciones })); } catch (e) { /* lleno */ }
-  }, [equipos, atenciones, lecturas, jornadas, aires, observaciones, cargado, claveCache]);
+    try { localStorage.setItem(claveCache, JSON.stringify({ equipos, atenciones, lecturas, jornadas, aires, observaciones, ordenes })); } catch (e) { /* lleno */ }
+  }, [equipos, atenciones, lecturas, jornadas, aires, observaciones, ordenes, cargado, claveCache]);
 
   const notificar = (m) => { setAviso(m); setTimeout(() => setAviso(null), 2600); };
 
@@ -575,8 +592,9 @@ export default function TPMFMO() {
         await supabase.from("jornadas").delete().not("id", "is", null);
         try { await supabase.from("aires_montados").delete().not("id", "is", null); } catch (e) { /* sin tabla */ }
         try { await supabase.from("observaciones").delete().not("id", "is", null); } catch (e) { /* sin tabla */ }
+        try { await supabase.from("ordenes").delete().not("id", "is", null); } catch (e) { /* sin tabla */ }
         escribirOutbox([]);
-        setEquipos([]); setAtenciones([]); setLecturas([]); setJornadas([]); setAires([]); setObservaciones([]); setTab("tablero");
+        setEquipos([]); setAtenciones([]); setLecturas([]); setJornadas([]); setAires([]); setObservaciones([]); setOrdenes([]); setTab("tablero");
         notificar("Sistema reiniciado · datos borrados");
       } catch (e) { notificar("Error al vaciar: intenta de nuevo"); }
     });
@@ -689,7 +707,26 @@ export default function TPMFMO() {
   );
   const nAlertas = alertasPrev.length + alertasTemp.length;
 
-  const tabs = [["tablero", "Tablero"], ["equipos", "Equipos"], ["atencion", "Registrar"], ["jornadas", "Jornadas"], ["aires", "Equipos instalados"], ["diario", "Diario"], ["analisis", "Análisis"], ["guia", "Guía"]];
+  const crearOrden = (o) => {
+    const nueva = { ...o, id: uid(), estado: "abierta", fechaCreada: hoy() };
+    setOrdenes((os) => [nueva, ...os]);
+    persistir([{ tabla: "ordenes", op: "upsert", datos: aOrdenDB(nueva, usuario.id) }]);
+    notificar("Orden creada");
+  };
+  const actualizarOrden = (id, cambios) => {
+    const base = ordenes.find((x) => x.id === id);
+    const act = { ...(base || {}), ...cambios, id };
+    setOrdenes((os) => os.map((x) => (x.id === id ? act : x)));
+    persistir([{ tabla: "ordenes", op: "upsert", datos: aOrdenDB(act, usuario.id) }]);
+  };
+  const eliminarOrden = (id) => {
+    pedirConfirmacion("¿Eliminar esta orden de trabajo?", () => {
+      setOrdenes((os) => os.filter((x) => x.id !== id));
+      persistir([{ tabla: "ordenes", op: "delete", id }]);
+    });
+  };
+
+  const tabs = [["tablero", "Tablero"], ["ordenes", "Órdenes"], ["equipos", "Equipos"], ["atencion", "Registrar"], ["jornadas", "Jornadas"], ["aires", "Equipos instalados"], ["diario", "Diario"], ["analisis", "Análisis"], ["guia", "Guía"]];
 
   if (!supabase) return <PantallaMensaje titulo="Falta configurar" texto="Abre src/App.jsx y pega el Project URL y la anon key del proyecto de Supabase en las dos líneas marcadas al inicio del archivo." />;
   if (!autListo) return <PantallaMensaje titulo="TPM FMO" texto="Iniciando…" />;
@@ -699,9 +736,9 @@ export default function TPMFMO() {
   return (
     <div data-theme={tema} style={{ minHeight: "100vh", background: T.bg, fontFamily: body, color: T.ink }}>
       <style>{`@import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
-        :root{--c-bg:#F2F2F0;--c-panel:#FFFFFF;--c-ink:#141414;--c-inkSoft:#5C5C58;--c-line:#DAD9D4;--c-steel:#4A4A46;--c-frio:#B98600;--c-orange:#F2B705;--c-ok:#2E8B57;--c-warn:#D9A404;--c-danger:#C1272D;}
-        [data-theme="oscuro"]{--c-bg:#13161A;--c-panel:#1C2026;--c-ink:#E9ECEF;--c-inkSoft:#9BA3AD;--c-line:#2C323A;--c-steel:#8C939C;--c-frio:#E8A81B;--c-orange:#F2B705;--c-ok:#45B877;--c-warn:#E6B52E;--c-danger:#E0565B;}
-        @media (prefers-color-scheme: dark){[data-theme="auto"]{--c-bg:#13161A;--c-panel:#1C2026;--c-ink:#E9ECEF;--c-inkSoft:#9BA3AD;--c-line:#2C323A;--c-steel:#8C939C;--c-frio:#E8A81B;--c-orange:#F2B705;--c-ok:#45B877;--c-warn:#E6B52E;--c-danger:#E0565B;}}
+        :root{--c-bg:#F2F2F0;--c-panel:#FFFFFF;--c-ink:#141414;--c-inkSoft:#5C5C58;--c-line:#DAD9D4;--c-steel:#4A4A46;--c-frio:#B98600;--c-orange:#F2B705;--c-ok:#2E8B57;--c-warn:#D9A404;--c-danger:#C1272D;--c-inpbg:#FAFBFC;}
+        [data-theme="oscuro"]{--c-bg:#13161A;--c-panel:#1C2026;--c-ink:#E9ECEF;--c-inkSoft:#9BA3AD;--c-line:#2C323A;--c-steel:#8C939C;--c-frio:#E8A81B;--c-orange:#F2B705;--c-ok:#45B877;--c-warn:#E6B52E;--c-danger:#E0565B;--c-inpbg:#121922;}
+        @media (prefers-color-scheme: dark){[data-theme="auto"]{--c-bg:#13161A;--c-panel:#1C2026;--c-ink:#E9ECEF;--c-inkSoft:#9BA3AD;--c-line:#2C323A;--c-steel:#8C939C;--c-frio:#E8A81B;--c-orange:#F2B705;--c-ok:#45B877;--c-warn:#E6B52E;--c-danger:#E0565B;--c-inpbg:#121922;}}
         input:focus, select:focus { border-color: ${T.steel} !important; }\n        @media (max-width: 640px) { .logo-fmo { height: 44px !important; } .fila-alerta-ubic { display: none !important; } } @media (min-width: 641px) { .fila-alerta-ubic-movil { display: none !important; } }`}</style>
 
       <header style={{ background: "#0D0D0D", color: "#fff", padding: "16px 16px 0" }}>
@@ -772,6 +809,7 @@ export default function TPMFMO() {
 
       <main style={{ maxWidth: 900, margin: "0 auto", padding: "20px 16px 60px" }}>
         {tab === "tablero" && <Tablero equipos={equiposActivos} atenciones={atenciones} lecturas={lecturas} observaciones={observaciones} alertasPrev={alertasPrev} alertasTemp={alertasTemp} irA={setTab} onIrEquipo={irAEquipo} onEjemplo={cargarEjemplo} onReal={cargarReal} />}
+        {tab === "ordenes" && <Ordenes equipos={equiposActivos} ordenes={ordenes} onCrear={crearOrden} onActualizar={actualizarOrden} onEliminar={eliminarOrden} />}
         {tab === "equipos" && <Equipos equipos={equipos} atenciones={atenciones} lecturas={lecturas} observaciones={observaciones} foco={focoEquipo} onAgregar={agregarEquipo} onEliminar={eliminarEquipo} onEditar={editarEquipo} onRegistrar={irARegistrar} onAgregarObs={agregarObservacion} onResolverObs={resolverObservacion} onEliminarObs={eliminarObservacion} onEliminarAtencion={eliminarAtencion} onEditarAtencion={pedirEditarAtencion} onReemplazar={reemplazarEquipo} />}
         {tab === "atencion" && <Registrar equipos={equipos} onAtencion={registrarAtencion} onLectura={registrarLectura} preseleccion={preseleccion} onObservacion={agregarObservacion} editar={editAtencion} onActualizar={actualizarAtencion} onCancelEdit={() => setEditAtencion(null)} />}
         {tab === "jornadas" && <Jornadas equipos={equipos} jornadas={jornadas} onRegistrar={registrarJornada} onEliminar={eliminarJornada} onActualizar={actualizarJornada} />}
@@ -3130,6 +3168,118 @@ function Analisis({ equipos, equiposActivos, atenciones, lecturas, jornadas, onE
 const td = { padding: "7px 12px", whiteSpace: "nowrap" };
 
 /* ============================================================ GUÍA */
+function Ordenes({ equipos, ordenes, onCrear, onActualizar, onEliminar }) {
+  const [fEstado, setFEstado] = useState("todas");
+  const [fTurno, setFTurno] = useState("todos");
+  const [abierto, setAbierto] = useState(false);
+  const [equipoId, setEquipoId] = useState("");
+  const [descripcion, setDescripcion] = useState("");
+  const [tipo, setTipo] = useState("correctivo");
+  const [prioridad, setPrioridad] = useState("media");
+  const [turno, setTurno] = useState("");
+  const [supervisor, setSupervisor] = useState("");
+  const [vence, setVence] = useState("");
+
+  const eqMap = {}; equipos.forEach((e) => { eqMap[e.id] = e; });
+  const estLabel = { abierta: "Abierta", en_progreso: "En progreso", cerrada: "Cerrada" };
+  const estColor = { abierta: T.danger, en_progreso: T.warn, cerrada: T.ok };
+  const priColor = { alta: T.danger, media: T.warn, baja: T.steel };
+  const cap = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : "");
+  const fFecha = (s) => (s ? String(s).slice(0, 10).split("-").reverse().join("/") : "");
+
+  const lista = ordenes.filter((o) => (fEstado === "todas" || o.estado === fEstado) && (fTurno === "todos" || o.turno === fTurno));
+
+  const guardar = () => {
+    if (!equipoId || !descripcion.trim()) { return; }
+    onCrear({ equipoId, descripcion: descripcion.trim(), tipo, prioridad, turno, supervisor: supervisor.trim(), fechaVence: vence || null });
+    setEquipoId(""); setDescripcion(""); setTipo("correctivo"); setPrioridad("media"); setTurno(""); setSupervisor(""); setVence(""); setAbierto(false);
+  };
+
+  const Chip = ({ activo, onClick, children }) => (
+    <button onClick={onClick} style={{ fontFamily: body, fontWeight: 700, fontSize: 13, padding: "6px 12px", borderRadius: 999, border: `1.5px solid ${activo ? T.ink : T.line}`, background: activo ? T.ink : T.panel, color: activo ? T.bg : T.inkSoft, cursor: "pointer" }}>{children}</button>
+  );
+
+  const etiqueta = (e) => (e ? (e.nombre + (e.capacidad ? " · " + e.capacidad : "") + (e.gerencia ? " · " + e.gerencia : "")) : "Equipo");
+
+  return (
+    <div>
+      <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 10, marginBottom: 10 }}>
+        <h2 style={h2Style}>Órdenes de trabajo</h2>
+        <button onClick={() => setAbierto(!abierto)} style={{ ...btn(T.orange), marginLeft: "auto" }}>{abierto ? "Cerrar" : "+ Nueva orden"}</button>
+      </div>
+      <p style={{ fontSize: 13, color: T.inkSoft, margin: "0 0 14px", maxWidth: "72ch", lineHeight: 1.5 }}>
+        El jefe crea la orden y la asigna a un turno. El supervisor de ese turno y su grupo la ven, la trabajan y la cierran.
+      </p>
+
+      {abierto && (
+        <div style={{ background: T.panel, border: `1px solid ${T.line}`, borderRadius: 12, padding: 16, marginBottom: 18 }}>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 12 }}>
+            <Field label="Equipo" ancho={220}>
+              <select value={equipoId} onChange={(e) => setEquipoId(e.target.value)} style={inputStyle}>
+                <option value="">Seleccionar…</option>
+                {equipos.map((e) => <option key={e.id} value={e.id}>{etiqueta(e)}</option>)}
+              </select>
+            </Field>
+            <Field label="Vence" ancho={150}><input type="date" value={vence} onChange={(e) => setVence(e.target.value)} style={inputStyle} /></Field>
+          </div>
+          <div style={{ marginTop: 12 }}>
+            <Field label="Descripción del trabajo"><input value={descripcion} onChange={(e) => setDescripcion(e.target.value)} placeholder="Qué se debe hacer" style={inputStyle} /></Field>
+          </div>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 12, marginTop: 12 }}>
+            <Field label="Tipo" ancho={140}><select value={tipo} onChange={(e) => setTipo(e.target.value)} style={inputStyle}><option value="correctivo">Correctivo</option><option value="preventivo">Preventivo</option></select></Field>
+            <Field label="Prioridad" ancho={130}><select value={prioridad} onChange={(e) => setPrioridad(e.target.value)} style={inputStyle}><option value="alta">Alta</option><option value="media">Media</option><option value="baja">Baja</option></select></Field>
+            <Field label="Turno" ancho={140}><select value={turno} onChange={(e) => setTurno(e.target.value)} style={inputStyle}><option value="">Por asignar</option><option value="A">Turno A</option><option value="B">Turno B</option><option value="C">Turno C</option><option value="D">Turno D</option></select></Field>
+            <Field label="Supervisor" ancho={160}><input value={supervisor} onChange={(e) => setSupervisor(e.target.value)} placeholder="Nombre" style={inputStyle} /></Field>
+          </div>
+          <div style={{ display: "flex", gap: 10, marginTop: 14 }}>
+            <button onClick={guardar} style={btn(T.ok)}>Guardar orden</button>
+            <button onClick={() => setAbierto(false)} style={btnGhost(T.inkSoft)}>Cancelar</button>
+          </div>
+        </div>
+      )}
+
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 8 }}>
+        {[["todas", "Todas"], ["abierta", "Abiertas"], ["en_progreso", "En progreso"], ["cerrada", "Cerradas"]].map(([k, l]) => (
+          <Chip key={k} activo={fEstado === k} onClick={() => setFEstado(k)}>{l}</Chip>
+        ))}
+      </div>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 16 }}>
+        {[["todos", "Todos los turnos"], ["A", "Turno A"], ["B", "Turno B"], ["C", "Turno C"], ["D", "Turno D"]].map(([k, l]) => (
+          <Chip key={k} activo={fTurno === k} onClick={() => setFTurno(k)}>{l}</Chip>
+        ))}
+      </div>
+
+      {lista.length === 0 && <p style={{ color: T.inkSoft, fontSize: 14 }}>No hay órdenes para este filtro.</p>}
+
+      {lista.map((o) => {
+        const eq = eqMap[o.equipoId];
+        return (
+          <div key={o.id} style={{ background: T.panel, border: `1px solid ${T.line}`, borderLeft: `5px solid ${priColor[o.prioridad] || T.steel}`, borderRadius: 12, padding: "14px 16px", marginBottom: 12 }}>
+            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, marginBottom: 6 }}>
+              <span style={{ fontFamily: body, fontWeight: 700, fontSize: 15, marginRight: "auto" }}>{etiqueta(eq)}</span>
+              <span style={{ fontFamily: body, fontWeight: 700, fontSize: 11.5, padding: "2px 9px", borderRadius: 5, color: priColor[o.prioridad], border: `1px solid ${priColor[o.prioridad]}` }}>{cap(o.prioridad)}</span>
+              <span style={{ fontFamily: body, fontWeight: 700, fontSize: 11.5, textTransform: "uppercase", letterSpacing: "0.03em", padding: "2px 10px", borderRadius: 999, color: estColor[o.estado], border: `1px solid ${estColor[o.estado]}` }}>{estLabel[o.estado]}</span>
+            </div>
+            <p style={{ fontSize: 13.5, color: T.ink, margin: "2px 0 7px" }}>{o.descripcion}</p>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 16px", fontSize: 12.5, color: T.inkSoft, marginBottom: 10 }}>
+              <span>Tipo: <b style={{ color: T.ink }}>{o.tipo === "preventivo" ? "Preventivo" : "Correctivo"}</b></span>
+              <span>Turno: <b style={{ color: T.ink }}>{o.turno || "Por asignar"}</b>{o.supervisor ? <span> · Sup. <b style={{ color: T.ink }}>{o.supervisor}</b></span> : null}</span>
+              {o.fechaCreada ? <span>Creada: <b style={{ color: T.ink }}>{fFecha(o.fechaCreada)}</b></span> : null}
+              {o.fechaVence ? <span>Vence: <b style={{ color: T.ink }}>{fFecha(o.fechaVence)}</b></span> : null}
+            </div>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              {o.estado === "abierta" && <button onClick={() => onActualizar(o.id, { estado: "en_progreso" })} style={btn(T.warn, true)}>Iniciar</button>}
+              {o.estado === "en_progreso" && <button onClick={() => onActualizar(o.id, { estado: "cerrada" })} style={btn(T.ok, true)}>Cerrar</button>}
+              {o.estado === "cerrada" && <button onClick={() => onActualizar(o.id, { estado: "abierta" })} style={btnGhost(T.inkSoft)}>Reabrir</button>}
+              <button onClick={() => onEliminar(o.id)} style={btnGhost(T.danger)}>Eliminar</button>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 function Guia({ onVaciar, onReal }) {
   const S = ({ titulo, ayuda, children }) => (
     <section style={{ background: T.panel, border: `1.5px solid ${T.line}`, borderRadius: 8, padding: 16 }}>
