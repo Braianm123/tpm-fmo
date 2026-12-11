@@ -217,7 +217,7 @@ function Ayuda({ texto }) {
         i
       </button>
       {abierta && (
-        <span onClick={() => setAbierta(false)} style={{ position: "absolute", zIndex: 40, top: 22, left: -90, width: 240, background: T.ink, color: "#fff", padding: "10px 12px", borderRadius: 8, fontSize: 12, fontWeight: 400, lineHeight: 1.45, fontFamily: body, textTransform: "none", letterSpacing: "normal", boxShadow: "0 4px 14px rgba(0,0,0,0.3)", borderLeft: `4px solid ${T.orange}`, cursor: "pointer", display: "block", textAlign: "left" }}>
+        <span onClick={() => setAbierta(false)} style={{ position: "absolute", zIndex: 40, top: 22, left: -90, width: 240, background: "var(--c-overlay,#141414)", color: "#fff", padding: "10px 12px", borderRadius: 8, fontSize: 12, fontWeight: 400, lineHeight: 1.45, fontFamily: body, textTransform: "none", letterSpacing: "normal", boxShadow: "0 4px 14px rgba(0,0,0,0.3)", borderLeft: `4px solid ${T.orange}`, cursor: "pointer", display: "block", textAlign: "left" }}>
           {texto}
         </span>
       )}
@@ -736,9 +736,9 @@ export default function TPMFMO() {
   return (
     <div data-theme={tema} style={{ minHeight: "100vh", background: T.bg, fontFamily: body, color: T.ink }}>
       <style>{`@import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
-        :root{--c-bg:#F2F2F0;--c-panel:#FFFFFF;--c-ink:#141414;--c-inkSoft:#5C5C58;--c-line:#DAD9D4;--c-steel:#4A4A46;--c-frio:#B98600;--c-orange:#F2B705;--c-ok:#2E8B57;--c-warn:#D9A404;--c-danger:#C1272D;--c-inpbg:#FAFBFC;--c-soft:#F4F8FB;--c-soft2:#E4EBF0;--c-warnbg:#FFF7E0;}
-        [data-theme="oscuro"]{--c-bg:#13161A;--c-panel:#1C2026;--c-ink:#E9ECEF;--c-inkSoft:#9BA3AD;--c-line:#2C323A;--c-steel:#8C939C;--c-frio:#E8A81B;--c-orange:#F2B705;--c-ok:#45B877;--c-warn:#E6B52E;--c-danger:#E0565B;--c-inpbg:#121922;--c-soft:#20262E;--c-soft2:#272E37;--c-warnbg:#2E2912;}
-        @media (prefers-color-scheme: dark){[data-theme="auto"]{--c-bg:#13161A;--c-panel:#1C2026;--c-ink:#E9ECEF;--c-inkSoft:#9BA3AD;--c-line:#2C323A;--c-steel:#8C939C;--c-frio:#E8A81B;--c-orange:#F2B705;--c-ok:#45B877;--c-warn:#E6B52E;--c-danger:#E0565B;--c-inpbg:#121922;--c-soft:#20262E;--c-soft2:#272E37;--c-warnbg:#2E2912;}}
+        :root{--c-bg:#F2F2F0;--c-panel:#FFFFFF;--c-ink:#141414;--c-inkSoft:#5C5C58;--c-line:#DAD9D4;--c-steel:#4A4A46;--c-frio:#B98600;--c-orange:#F2B705;--c-ok:#2E8B57;--c-warn:#D9A404;--c-danger:#C1272D;--c-inpbg:#FAFBFC;--c-soft:#F4F8FB;--c-soft2:#E4EBF0;--c-warnbg:#FFF7E0;--c-overlay:#141414;}
+        [data-theme="oscuro"]{--c-bg:#13161A;--c-panel:#1C2026;--c-ink:#E9ECEF;--c-inkSoft:#B4BCC6;--c-line:#2C323A;--c-steel:#8C939C;--c-frio:#E8A81B;--c-orange:#F2B705;--c-ok:#45B877;--c-warn:#E6B52E;--c-danger:#E0565B;--c-inpbg:#121922;--c-soft:#20262E;--c-soft2:#272E37;--c-warnbg:#2E2912;--c-overlay:#2C323A;}
+        @media (prefers-color-scheme: dark){[data-theme="auto"]{--c-bg:#13161A;--c-panel:#1C2026;--c-ink:#E9ECEF;--c-inkSoft:#B4BCC6;--c-line:#2C323A;--c-steel:#8C939C;--c-frio:#E8A81B;--c-orange:#F2B705;--c-ok:#45B877;--c-warn:#E6B52E;--c-danger:#E0565B;--c-inpbg:#121922;--c-soft:#20262E;--c-soft2:#272E37;--c-warnbg:#2E2912;--c-overlay:#2C323A;}}
         input:focus, select:focus { border-color: ${T.steel} !important; }\n        @media (max-width: 640px) { .logo-fmo { height: 44px !important; } .fila-alerta-ubic { display: none !important; } } @media (min-width: 641px) { .fila-alerta-ubic-movil { display: none !important; } }`}</style>
 
       <header style={{ background: "#0D0D0D", color: "#fff", padding: "16px 16px 0" }}>
@@ -791,7 +791,7 @@ export default function TPMFMO() {
       <div aria-hidden="true" style={{ height: 6, background: "linear-gradient(90deg, #F2B705 0%, #C8901A 45%, #8C6014 100%)" }} />
 
       {aviso && (
-        <div style={{ position: "fixed", top: 12, right: 12, zIndex: 50, background: T.ink, color: "#fff", padding: "10px 16px", borderRadius: 6, fontFamily: mono, fontSize: 13, borderLeft: `5px solid ${T.orange}` }}>{aviso}</div>
+        <div style={{ position: "fixed", top: 12, right: 12, zIndex: 50, background: "var(--c-overlay,#141414)", color: "#fff", padding: "10px 16px", borderRadius: 6, fontFamily: mono, fontSize: 13, borderLeft: `5px solid ${T.orange}` }}>{aviso}</div>
       )}
 
       {confirmacion && (
@@ -2933,7 +2933,7 @@ function Analisis({ equipos, equiposActivos, atenciones, lecturas, jornadas, onE
             <div style={{ overflowX: "auto" }}>
               <table style={{ borderCollapse: "collapse", width: "100%", fontFamily: mono, fontSize: 13 }}>
                 <thead>
-                  <tr style={{ background: T.ink, color: "#fff", fontFamily: display, fontSize: 13, letterSpacing: "0.04em", textTransform: "uppercase" }}>
+                  <tr style={{ background: "var(--c-overlay,#141414)", color: "#fff", fontFamily: display, fontSize: 13, letterSpacing: "0.04em", textTransform: "uppercase" }}>
                     {["#", "Causa", "Fallas", "Horas fuera", "% del total", "% acumulado"].map((h) => (
                       <th key={h} style={{ padding: "7px 12px", textAlign: "left", whiteSpace: "nowrap" }}>{h}</th>
                     ))}
@@ -2941,7 +2941,7 @@ function Analisis({ equipos, equiposActivos, atenciones, lecturas, jornadas, onE
                 </thead>
                 <tbody>
                   {items.map((it, i) => (
-                    <tr key={it.causa} style={{ background: i < corte80 ? "rgba(193,39,45,0.06)" : i % 2 ? "#F5F7F9" : "#fff" }}>
+                    <tr key={it.causa} style={{ background: i < corte80 ? "rgba(193,39,45,0.08)" : i % 2 ? "var(--c-soft2,#F5F7F9)" : "transparent" }}>
                       <td style={td}>{i + 1}</td>
                       <td style={{ ...td, fontFamily: body, fontWeight: i < corte80 ? 600 : 400 }}>{it.causa}{i < corte80 ? " ★" : ""}</td>
                       <td style={td}>{it.n}</td>
@@ -3028,7 +3028,7 @@ function Analisis({ equipos, equiposActivos, atenciones, lecturas, jornadas, onE
               const e = equipoDe(id);
               const cronica = recargas >= 2;
               return (
-                <div key={id} style={{ border: `1.5px solid ${cronica ? T.warn : T.line}`, borderRadius: 8, padding: "10px 14px", background: cronica ? "rgba(217,164,4,0.05)" : "#FAFBFC" }}>
+                <div key={id} style={{ border: `1.5px solid ${cronica ? T.warn : T.line}`, borderRadius: 8, padding: "10px 14px", background: cronica ? "rgba(217,164,4,0.08)" : "var(--c-inpbg,#FAFBFC)" }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 6 }}>
                     <span style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
                       <strong style={{ fontFamily: display, fontSize: 17, textTransform: "uppercase" }}>{nombre(id)}</strong>
