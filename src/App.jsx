@@ -313,6 +313,7 @@ export default function TPMFMO() {
   const [aires, setAires] = useState([]);
   const [observaciones, setObservaciones] = useState([]);
   const [ordenes, setOrdenes] = useState([]);
+  const [amef, setAmef] = useState({});
   const [preseleccion, setPreseleccion] = useState(null); /* equipo elegido desde su tarjeta para registrar falla/preventivo */
   const [focoEquipo, setFocoEquipo] = useState(null); /* saltar a un equipo concreto desde las alertas */
   const [editAtencion, setEditAtencion] = useState(null); /* atención que se está editando */
@@ -416,10 +417,14 @@ export default function TPMFMO() {
           const or = await supabase.from("ordenes").select("*").order("creado", { ascending: false });
           if (!or.error && or.data) setOrdenes(or.data.map(deOrdenDB));
         } catch (e4) { /* tabla de ordenes aún no creada */ }
+        try {
+          const am = await supabase.from("amef_scores").select("*");
+          if (!am.error && am.data) { const o = {}; am.data.forEach((r) => { o[r.causa] = { g: +r.g || 5, d: +r.d || 5 }; }); setAmef(o); }
+        } catch (e5) { /* tabla amef_scores aún no creada */ }
       } catch (e) {
         try {
           const c = JSON.parse(localStorage.getItem(claveCache));
-          if (c) { setEquipos(c.equipos || []); setAtenciones(c.atenciones || []); setLecturas(c.lecturas || []); setJornadas(c.jornadas || []); setAires(c.aires || []); setObservaciones(c.observaciones || []); setOrdenes(c.ordenes || []); }
+          if (c) { setEquipos(c.equipos || []); setAtenciones(c.atenciones || []); setLecturas(c.lecturas || []); setJornadas(c.jornadas || []); setAires(c.aires || []); setObservaciones(c.observaciones || []); setOrdenes(c.ordenes || []); setAmef(c.amef || {}); }
         } catch (e2) { /* sin caché */ }
       }
       setPendientes(leerOutbox().length);
@@ -431,8 +436,8 @@ export default function TPMFMO() {
   /* ---- caché local ---- */
   useEffect(() => {
     if (!cargado || !claveCache) return;
-    try { localStorage.setItem(claveCache, JSON.stringify({ equipos, atenciones, lecturas, jornadas, aires, observaciones, ordenes })); } catch (e) { /* lleno */ }
-  }, [equipos, atenciones, lecturas, jornadas, aires, observaciones, ordenes, cargado, claveCache]);
+    try { localStorage.setItem(claveCache, JSON.stringify({ equipos, atenciones, lecturas, jornadas, aires, observaciones, ordenes, amef })); } catch (e) { /* lleno */ }
+  }, [equipos, atenciones, lecturas, jornadas, aires, observaciones, ordenes, amef, cargado, claveCache]);
 
   const notificar = (m) => { setAviso(m); setTimeout(() => setAviso(null), 2600); };
 
@@ -594,8 +599,9 @@ export default function TPMFMO() {
         try { await supabase.from("aires_montados").delete().not("id", "is", null); } catch (e) { /* sin tabla */ }
         try { await supabase.from("observaciones").delete().not("id", "is", null); } catch (e) { /* sin tabla */ }
         try { await supabase.from("ordenes").delete().not("id", "is", null); } catch (e) { /* sin tabla */ }
+        try { await supabase.from("amef_scores").delete().not("causa", "is", null); } catch (e) { /* sin tabla */ }
         escribirOutbox([]);
-        setEquipos([]); setAtenciones([]); setLecturas([]); setJornadas([]); setAires([]); setObservaciones([]); setOrdenes([]); setTab("tablero");
+        setEquipos([]); setAtenciones([]); setLecturas([]); setJornadas([]); setAires([]); setObservaciones([]); setOrdenes([]); setAmef({}); setTab("tablero");
         notificar("Sistema reiniciado · datos borrados");
       } catch (e) { notificar("Error al vaciar: intenta de nuevo"); }
     });
@@ -727,6 +733,13 @@ export default function TPMFMO() {
     });
   };
 
+  const guardarAmef = (causa, campo, val) => {
+    const base = amef[causa] || {};
+    const act = { g: +(base.g || 5), d: +(base.d || 5), [campo]: +val };
+    setAmef((prev) => ({ ...prev, [causa]: act }));
+    persistir([{ tabla: "amef_scores", op: "upsert", datos: { causa, user_id: usuario.id, g: act.g, d: act.d } }]);
+  };
+
   const tabs = [["tablero", "Tablero"], ["ordenes", "Órdenes"], ["equipos", "Equipos"], ["atencion", "Registrar"], ["jornadas", "Jornadas"], ["aires", "Equipos instalados"], ["diario", "Diario"], ["analisis", "Análisis"], ["guia", "Guía"]];
 
   if (!supabase) return <PantallaMensaje titulo="Falta configurar" texto="Abre src/App.jsx y pega el Project URL y la anon key del proyecto de Supabase en las dos líneas marcadas al inicio del archivo." />;
@@ -816,7 +829,7 @@ export default function TPMFMO() {
         {tab === "jornadas" && <Jornadas equipos={equipos} jornadas={jornadas} onRegistrar={registrarJornada} onEliminar={eliminarJornada} onActualizar={actualizarJornada} />}
         {tab === "aires" && <AiresMontados aires={aires} onRegistrar={registrarAire} onEliminar={eliminarAire} onAlPlan={aireAlPlan} onActualizar={actualizarAire} />}
         {tab === "diario" && <Diario equipos={equipos} atenciones={atenciones} lecturas={lecturas} jornadas={jornadas} aires={aires} />}
-        {tab === "analisis" && <Analisis equipos={equipos} equiposActivos={equiposActivos} atenciones={atenciones} lecturas={lecturas} jornadas={jornadas} onEliminar={eliminarAtencion} onEditar={pedirEditarAtencion} />}
+        {tab === "analisis" && <Analisis equipos={equipos} equiposActivos={equiposActivos} atenciones={atenciones} lecturas={lecturas} jornadas={jornadas} onEliminar={eliminarAtencion} onEditar={pedirEditarAtencion} amef={amef} onAmef={guardarAmef} />}
         {tab === "guia" && <Guia onVaciar={vaciarTodo} onReal={cargarReal} />}
       </main>
     </div>
@@ -2587,7 +2600,7 @@ function EstadoMantenimiento({ equipos, atenciones, lecturas, jornadas }) {
 }
 
 /* ============================================================ ANÁLISIS */
-function Analisis({ equipos, equiposActivos, atenciones, lecturas, jornadas, onEliminar, onEditar }) {
+function Analisis({ equipos, equiposActivos, atenciones, lecturas, jornadas, onEliminar, onEditar, amef = {}, onAmef = () => {} }) {
   const eqAct = equiposActivos || equipos;
   const nombre = (id) => equipos.find((e) => e.id === id)?.nombre || "—";
   const areaEq = (id) => { const e = equipos.find((x) => x.id === id); return e ? gerenciaDe(e) : "—"; };
@@ -2618,6 +2631,10 @@ function Analisis({ equipos, equiposActivos, atenciones, lecturas, jornadas, onE
   const dispProm = disps.length ? disps.reduce((s, d) => s + d, 0) / disps.length : NaN;
 
   /* ---- Pareto ---- */
+  /* G y D del AMEF vienen de Supabase vía props (amef / onAmef) */
+  const oScore = (n) => (n >= 16 ? 10 : n >= 11 ? 9 : n >= 7 ? 8 : n >= 5 ? 7 : n >= 4 ? 6 : n >= 3 ? 5 : n >= 2 ? 4 : n >= 1 ? 2 : 1);
+  const gSugerida = (avgH) => (avgH >= 48 ? 9 : avgH >= 24 ? 8 : avgH >= 12 ? 7 : avgH >= 6 ? 6 : avgH >= 3 ? 5 : avgH >= 1 ? 4 : 3);
+
   const pareto = useMemo(() => {
     const acc = {};
     fallas.forEach((a) => {
@@ -2975,6 +2992,53 @@ function Analisis({ equipos, equiposActivos, atenciones, lecturas, jornadas, onE
           </>
         )}
       </section>
+
+      {/* ------- AMEF / NPR ------- */}
+      {pareto.items.length > 0 && (
+        <section style={{ background: T.panel, border: `1.5px solid ${T.line}`, borderRadius: 8, padding: 16 }}>
+          <h2 style={h2Style}>
+            AMEF · modos de falla y NPR
+            <Ayuda texto="Análisis de Modos y Efectos de Falla. NPR = Gravedad × Ocurrencia × Detección (cada una de 1 a 10). La Ocurrencia (O) sale sola de las fallas registradas; la Gravedad (G) y la Detección (D) las ajustas tú según tu criterio de ingeniería (traen un valor sugerido). Ordena los modos de falla del más crítico al menos. Complementa al Pareto: una falla rara pero grave y difícil de detectar puede ser más prioritaria que una frecuente pero leve." />
+          </h2>
+          <p style={{ fontSize: 12.5, color: T.inkSoft, margin: "0 0 12px", lineHeight: 1.5 }}>
+            NPR = G × O × D. La <strong>Ocurrencia (O)</strong> se calcula de tus fallas registradas; ajusta la <strong>Gravedad (G)</strong> y la <strong>Detección (D)</strong>. Prioridad por color: rojo alta (NPR ≥ 200), ámbar media (100–199), verde baja.
+          </p>
+          <div style={{ overflowX: "auto" }}>
+            <table style={{ borderCollapse: "collapse", width: "100%", fontSize: 13 }}>
+              <thead>
+                <tr style={{ background: "var(--c-overlay,#141414)", color: "#fff", fontFamily: display, fontSize: 13, letterSpacing: "0.04em", textTransform: "uppercase" }}>
+                  {["Modo de falla", "G", "O", "D", "NPR", "Prioridad"].map((h) => <th key={h} style={td}>{h}</th>)}
+                </tr>
+              </thead>
+              <tbody>
+                {pareto.items.map((it) => {
+                  const n = it.n, avgH = n ? it.horas / n : 0, o = oScore(n);
+                  const sc = amef[it.causa] || {};
+                  const g = sc.g || gSugerida(avgH), d = sc.d || 5;
+                  return { causa: it.causa, g, o, d, npr: g * o * d };
+                }).sort((a, b) => b.npr - a.npr).map((r) => {
+                  const col = r.npr >= 200 ? T.danger : r.npr >= 100 ? T.warn : T.ok;
+                  const prio = r.npr >= 200 ? "Alta" : r.npr >= 100 ? "Media" : "Baja";
+                  const selStyle = { ...inputStyle, width: 60, padding: "4px 6px", fontFamily: mono };
+                  return (
+                    <tr key={r.causa} style={{ borderBottom: `1px solid ${T.line}` }}>
+                      <td style={{ ...td, fontFamily: body, fontWeight: 600, whiteSpace: "normal", minWidth: 170 }}>{r.causa}</td>
+                      <td style={td}><select value={r.g} onChange={(e) => onAmef(r.causa, "g", +e.target.value)} style={selStyle}>{[1,2,3,4,5,6,7,8,9,10].map((v) => <option key={v} value={v}>{v}</option>)}</select></td>
+                      <td style={{ ...td, textAlign: "center", fontFamily: mono, color: T.inkSoft }}>{r.o}</td>
+                      <td style={td}><select value={r.d} onChange={(e) => onAmef(r.causa, "d", +e.target.value)} style={selStyle}>{[1,2,3,4,5,6,7,8,9,10].map((v) => <option key={v} value={v}>{v}</option>)}</select></td>
+                      <td style={{ ...td, fontFamily: mono, fontWeight: 700, color: col, fontSize: 15 }}>{r.npr}</td>
+                      <td style={td}><span style={{ fontFamily: body, fontWeight: 700, fontSize: 11.5, textTransform: "uppercase", letterSpacing: "0.03em", padding: "2px 10px", borderRadius: 999, color: col, border: `1px solid ${col}` }}>{prio}</span></td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <p style={{ fontSize: 12, color: T.inkSoft, margin: "10px 0 0", lineHeight: 1.5 }}>
+            La O (Ocurrencia) viene de la frecuencia registrada de cada modo de falla. G (Gravedad del efecto) y D (dificultad de detección) las defines tú; traen un valor sugerido. Tus ajustes se guardan en este dispositivo.
+          </p>
+        </section>
+      )}
 
       {/* ------- confiabilidad ------- */}
       <section style={{ background: T.panel, border: `1.5px solid ${T.line}`, borderRadius: 8, padding: 16 }}>
