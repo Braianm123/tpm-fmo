@@ -307,6 +307,8 @@ export default function TPMFMO() {
   const [usuario, setUsuario] = useState(null);
   const [perfil, setPerfil] = useState(null); /* { rol, orgId, nombre } del usuario que inició sesión */
   const [autListo, setAutListo] = useState(false);
+  const [cuentaOpen, setCuentaOpen] = useState(false); /* modal Mi cuenta */
+  const [recuperando, setRecuperando] = useState(false); /* pantalla de nueva contraseña (enlace de recuperación) */
   const [equipos, setEquipos] = useState([]);
   const [atenciones, setAtenciones] = useState([]);
   const [lecturas, setLecturas] = useState([]);
@@ -348,6 +350,7 @@ export default function TPMFMO() {
       setAutListo(true);
     });
     const { data: sub } = supabase.auth.onAuthStateChange((_ev, session) => {
+      if (_ev === "PASSWORD_RECOVERY") { setRecuperando(true); return; }
       const u = session?.user || null;
       if (u) { guardar(u); setUsuario(u); }
       else setUsuario(sinRed() ? leerCache() : null);
@@ -810,6 +813,16 @@ export default function TPMFMO() {
     } catch (e) { notificar("No se pudo cancelar"); }
   };
 
+  const cambiarMiClave = async (nueva) => {
+    try {
+      const q = await supabase.auth.updateUser({ password: nueva });
+      if (q.error) throw q.error;
+      notificar("Contraseña actualizada");
+      setCuentaOpen(false);
+      return true;
+    } catch (e) { notificar("No se pudo cambiar la contraseña. Vuelve a iniciar sesión e intenta de nuevo."); return false; }
+  };
+
   const guardarAmef = (causa, campo, val) => {
     const base = amef[causa] || {};
     const act = { g: +(base.g || 5), d: +(base.d || 5), [campo]: +val };
@@ -830,6 +843,7 @@ export default function TPMFMO() {
 
   if (!supabase) return <PantallaMensaje titulo="Falta configurar" texto="Abre src/App.jsx y pega el Project URL y la anon key del proyecto de Supabase en las dos líneas marcadas al inicio del archivo." />;
   if (!autListo) return <PantallaMensaje titulo="TPM FMO" texto="Iniciando…" />;
+  if (recuperando) return <NuevaClave tema={tema} onListo={() => setRecuperando(false)} />;
   if (!usuario) return <Login />;
   if (!cargado) return <PantallaMensaje titulo="TPM FMO" texto="Cargando los datos del área…" />;
 
@@ -871,6 +885,10 @@ export default function TPMFMO() {
                     {rolLabel}
                   </span>
                 )}
+                <button onClick={() => setCuentaOpen(true)}
+                  style={{ background: "transparent", border: "1px solid #5C5C58", color: "#B5B5B0", borderRadius: 4, padding: "3px 10px", fontFamily: display, fontSize: 13, letterSpacing: "0.04em", textTransform: "uppercase", cursor: "pointer" }}>
+                  Mi cuenta
+                </button>
                 <button onClick={cerrarSesion}
                   style={{ background: "transparent", border: "1px solid #5C5C58", color: "#B5B5B0", borderRadius: 4, padding: "3px 10px", fontFamily: display, fontSize: 13, letterSpacing: "0.04em", textTransform: "uppercase", cursor: "pointer" }}>
                   Salir
@@ -912,6 +930,8 @@ export default function TPMFMO() {
         </div>
       )}
 
+      {cuentaOpen && <MiCuenta email={usuario.email} rol={rolLabel} onGuardar={cambiarMiClave} onCerrar={() => setCuentaOpen(false)} />}
+
       <main style={{ maxWidth: 900, margin: "0 auto", padding: "20px 16px 60px" }}>
         {tab === "tablero" && <Tablero equipos={equiposActivos} atenciones={atenciones} lecturas={lecturas} observaciones={observaciones} alertasPrev={alertasPrev} alertasTemp={alertasTemp} irA={setTab} onIrEquipo={irAEquipo} onEjemplo={cargarEjemplo} onReal={cargarReal} />}
         {tab === "ordenes" && <Ordenes equipos={equiposActivos} ordenes={ordenes} onCrear={crearOrden} onActualizar={actualizarOrden} onEliminar={eliminarOrden} puede={permisos.ordenes} />}
@@ -951,6 +971,7 @@ function Login() {
   const [ok, setOk] = useState(null);
   const [cargando, setCargando] = useState(false);
   const crear = modo === "crear";
+  const recup = modo === "recuperar";
 
   const cambiarModo = (m) => { setModo(m); setError(null); setOk(null); setClave(""); setClave2(""); };
 
@@ -980,7 +1001,17 @@ function Login() {
     setModo("entrar"); setClave(""); setClave2("");
   };
 
-  const enviar = () => (crear ? registrar() : entrar());
+  const recuperarClave = async () => {
+    const em = correo.trim().toLowerCase();
+    if (!em) { setError("Escribe tu correo."); return; }
+    setError(null); setOk(null); setCargando(true);
+    const { error: e } = await supabase.auth.resetPasswordForEmail(em, { redirectTo: window.location.origin });
+    setCargando(false);
+    if (e) { setError("No se pudo enviar el enlace. Revisa el correo e inténtalo de nuevo."); return; }
+    setOk("Si ese correo tiene una cuenta, te enviamos un enlace para restablecer la contraseña. Revisa tu bandeja y la carpeta de spam.");
+  };
+
+  const enviar = () => (recup ? recuperarClave() : crear ? registrar() : entrar());
 
   return (
     <div style={{ minHeight: "100vh", background: T.bg, fontFamily: body, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
@@ -997,6 +1028,7 @@ function Login() {
           <Field label="Correo">
             <input style={inputStyle} type="email" autoComplete="username" value={correo} onChange={(e) => setCorreo(e.target.value)} placeholder="usuario@correo.com" />
           </Field>
+          {!recup && (
           <Field label="Contraseña">
             <div style={{ position: "relative" }}>
               <input
@@ -1031,6 +1063,7 @@ function Login() {
               </button>
             </div>
           </Field>
+          )}
           {crear && (
             <Field label="Confirmar contraseña">
               <input style={inputStyle} type={verClave ? "text" : "password"} autoComplete="new-password" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={clave2} onChange={(e) => setClave2(e.target.value)} onKeyDown={(e) => e.key === "Enter" && enviar()} />
@@ -1039,17 +1072,26 @@ function Login() {
           {error && <p style={{ color: T.danger, fontSize: 13, margin: 0 }}>{error}</p>}
           {ok && <p style={{ color: T.ok, fontSize: 13, margin: 0, lineHeight: 1.5 }}>{ok}</p>}
           <button style={{ ...btn(T.orange), opacity: cargando ? 0.6 : 1 }} disabled={cargando} onClick={enviar}>
-            {cargando ? (crear ? "Creando…" : "Entrando…") : (crear ? "Crear cuenta" : "Entrar")}
+            {cargando ? (recup ? "Enviando…" : crear ? "Creando…" : "Entrando…") : (recup ? "Enviar enlace" : crear ? "Crear cuenta" : "Entrar")}
           </button>
           <div style={{ fontSize: 13, color: T.inkSoft, textAlign: "center" }}>
-            {crear ? (
+            {recup ? (
+              <><button type="button" onClick={() => cambiarModo("entrar")} style={{ background: "none", border: "none", color: T.frio, fontFamily: body, fontSize: 13, fontWeight: 600, cursor: "pointer", padding: 0, textDecoration: "underline" }}>Volver a iniciar sesión</button></>
+            ) : crear ? (
               <>¿Ya tienes cuenta? <button type="button" onClick={() => cambiarModo("entrar")} style={{ background: "none", border: "none", color: T.frio, fontFamily: body, fontSize: 13, fontWeight: 600, cursor: "pointer", padding: 0, textDecoration: "underline" }}>Inicia sesión</button></>
             ) : (
               <>¿Primera vez y te invitaron? <button type="button" onClick={() => cambiarModo("crear")} style={{ background: "none", border: "none", color: T.frio, fontFamily: body, fontSize: 13, fontWeight: 600, cursor: "pointer", padding: 0, textDecoration: "underline" }}>Crear cuenta</button></>
             )}
           </div>
+          {!crear && !recup && (
+            <div style={{ textAlign: "center", marginTop: -4 }}>
+              <button type="button" onClick={() => cambiarModo("recuperar")} style={{ background: "none", border: "none", color: T.inkSoft, fontFamily: body, fontSize: 12.5, cursor: "pointer", padding: 0, textDecoration: "underline" }}>¿Olvidaste tu contraseña?</button>
+            </div>
+          )}
           <p style={{ fontSize: 12, color: T.inkSoft, margin: 0, lineHeight: 1.5 }}>
-            {crear
+            {recup
+              ? "Te enviaremos un enlace a tu correo para crear una contraseña nueva. Solo quien tenga acceso a ese correo podrá cambiarla."
+              : crear
               ? "Regístrate con el mismo correo con el que te invitó el administrador. Entrarás con el rol que te asignaron."
               : "El acceso lo entrega el administrador del sistema. Tras iniciar sesión una vez, la app recuerda al usuario y puede registrar datos sin conexión: se sincronizan al volver el internet."}
           </p>
@@ -3846,6 +3888,120 @@ function Usuarios({ miembros = [], invitaciones = [], yoId, onRol, onQuitar, onI
           );
         })}
       </section>
+    </div>
+  );
+}
+
+function MiCuenta({ email, rol, onGuardar, onCerrar }) {
+  const [nueva, setNueva] = useState("");
+  const [nueva2, setNueva2] = useState("");
+  const [ver, setVer] = useState(false);
+  const [err, setErr] = useState(null);
+  const [cargando, setCargando] = useState(false);
+  const guardar = async () => {
+    if (!nueva || !nueva2) { setErr("Escribe la nueva contraseña dos veces."); return; }
+    if (nueva.length < 6) { setErr("La contraseña debe tener al menos 6 caracteres."); return; }
+    if (nueva !== nueva2) { setErr("Las contraseñas no coinciden."); return; }
+    setErr(null); setCargando(true);
+    await onGuardar(nueva);
+    setCargando(false);
+  };
+  const campo = { ...inputStyle };
+  return (
+    <div style={{ position: "fixed", inset: 0, zIndex: 95, background: "rgba(13,13,13,0.55)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }} onClick={onCerrar}>
+      <div style={{ background: T.panel, borderRadius: 12, width: "100%", maxWidth: 380, borderTop: `6px solid ${T.orange}`, overflow: "hidden", boxShadow: "0 10px 40px rgba(0,0,0,0.35)" }} onClick={(e) => e.stopPropagation()}>
+        <div style={{ display: "flex", alignItems: "center", padding: "16px 18px 12px" }}>
+          <span style={{ fontFamily: display, fontWeight: 700, fontSize: 21, textTransform: "uppercase", letterSpacing: "0.02em" }}>Mi cuenta</span>
+          <button onClick={onCerrar} aria-label="Cerrar" style={{ marginLeft: "auto", background: "none", border: "none", color: T.inkSoft, fontSize: 24, cursor: "pointer", lineHeight: 1 }}>×</button>
+        </div>
+        <div style={{ padding: "0 18px 4px" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, padding: "8px 0", borderBottom: `1px solid ${T.soft2}` }}>
+            <span style={{ fontSize: 12.5, color: T.inkSoft, fontFamily: mono }}>Correo</span>
+            <span style={{ fontSize: 13.5, fontWeight: 600, wordBreak: "break-all", textAlign: "right" }}>{email}</span>
+          </div>
+          {rol && (
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 0" }}>
+              <span style={{ fontSize: 12.5, color: T.inkSoft, fontFamily: mono }}>Rol</span>
+              <span style={{ fontFamily: display, fontWeight: 700, fontSize: 12.5, textTransform: "uppercase", padding: "3px 10px", borderRadius: 6, border: `1.5px solid ${T.orange}`, color: T.orange }}>{rol}</span>
+            </div>
+          )}
+        </div>
+        <div style={{ padding: "4px 18px 18px" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, margin: "10px 0 10px", paddingTop: 10, borderTop: `1px solid ${T.soft2}` }}>
+            <span style={{ fontFamily: display, fontWeight: 700, fontSize: 14, textTransform: "uppercase", letterSpacing: "0.03em" }}>Cambiar contraseña</span>
+            <button type="button" onClick={() => setVer((v) => !v)} style={{ marginLeft: "auto", background: "none", border: "none", color: T.frio, fontFamily: body, fontSize: 12, cursor: "pointer", textDecoration: "underline", padding: 0 }}>{ver ? "Ocultar" : "Mostrar"}</button>
+          </div>
+          <div style={{ marginBottom: 10 }}>
+            <Field label="Nueva contraseña">
+              <input style={campo} type={ver ? "text" : "password"} autoComplete="new-password" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={nueva} onChange={(e) => setNueva(e.target.value)} />
+            </Field>
+          </div>
+          <Field label="Confirmar nueva contraseña">
+            <input style={campo} type={ver ? "text" : "password"} autoComplete="new-password" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={nueva2} onChange={(e) => setNueva2(e.target.value)} onKeyDown={(e) => e.key === "Enter" && guardar()} />
+          </Field>
+          {err && <p style={{ color: T.danger, fontSize: 13, margin: "10px 0 0" }}>{err}</p>}
+          <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", marginTop: 16 }}>
+            <button style={btnGhost(T.inkSoft)} onClick={onCerrar}>Cerrar</button>
+            <button style={{ ...btn(T.orange), opacity: cargando ? 0.6 : 1 }} disabled={cargando} onClick={guardar}>{cargando ? "Guardando…" : "Guardar cambios"}</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function NuevaClave({ tema = "auto", onListo }) {
+  const [nueva, setNueva] = useState("");
+  const [nueva2, setNueva2] = useState("");
+  const [ver, setVer] = useState(false);
+  const [error, setError] = useState(null);
+  const [ok, setOk] = useState(false);
+  const [cargando, setCargando] = useState(false);
+  const guardar = async () => {
+    if (!nueva || !nueva2) { setError("Escribe la nueva contraseña dos veces."); return; }
+    if (nueva.length < 6) { setError("La contraseña debe tener al menos 6 caracteres."); return; }
+    if (nueva !== nueva2) { setError("Las contraseñas no coinciden."); return; }
+    setError(null); setCargando(true);
+    const { error: e } = await supabase.auth.updateUser({ password: nueva });
+    setCargando(false);
+    if (e) { setError("No se pudo actualizar la contraseña. El enlace pudo haber caducado; pide uno nuevo."); return; }
+    setOk(true);
+  };
+  return (
+    <div data-theme={tema} style={{ minHeight: "100vh", background: T.bg, fontFamily: body, display: "flex", alignItems: "center", justifyContent: "center", padding: 16, color: T.ink }}>
+      <style>{`@import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
+        :root{--c-bg:#F2F2F0;--c-panel:#FFFFFF;--c-ink:#141414;--c-inkSoft:#5C5C58;--c-line:#DAD9D4;--c-orange:#F2B705;--c-ok:#2E8B57;--c-danger:#C1272D;--c-inpbg:#FAFBFC;}
+        [data-theme="oscuro"]{--c-bg:#13161A;--c-panel:#1C2026;--c-ink:#E9ECEF;--c-inkSoft:#B4BCC6;--c-line:#2C323A;--c-orange:#F2B705;--c-ok:#45B877;--c-danger:#E0565B;--c-inpbg:#121922;}
+        @media (prefers-color-scheme: dark){[data-theme="auto"]{--c-bg:#13161A;--c-panel:#1C2026;--c-ink:#E9ECEF;--c-inkSoft:#B4BCC6;--c-line:#2C323A;--c-orange:#F2B705;--c-ok:#45B877;--c-danger:#E0565B;--c-inpbg:#121922;}}`}</style>
+      <div style={{ width: "100%", maxWidth: 400 }}>
+        <div style={{ background: "#0D0D0D", borderRadius: "10px 10px 0 0", padding: "20px 22px 16px", color: "#fff" }}>
+          <h1 style={{ fontFamily: display, fontSize: 24, margin: 0, textTransform: "uppercase", letterSpacing: "0.02em" }}>Nueva contraseña</h1>
+          <p style={{ margin: "4px 0 0", fontSize: 12.5, color: "#B5B5B0" }}>Crea una contraseña nueva para tu cuenta.</p>
+        </div>
+        <div aria-hidden="true" style={{ height: 5, background: "linear-gradient(90deg, #F2B705 0%, #C8901A 45%, #8C6014 100%)" }} />
+        <div style={{ background: T.panel, border: `1.5px solid ${T.line}`, borderTop: "none", borderRadius: "0 0 10px 10px", padding: 22, display: "flex", flexDirection: "column", gap: 12 }}>
+          {ok ? (
+            <>
+              <p style={{ color: T.ok, fontSize: 14, margin: 0, lineHeight: 1.5 }}>Listo, tu contraseña quedó actualizada. Ya puedes entrar con ella.</p>
+              <button style={btn(T.orange)} onClick={onListo}>Entrar a la app</button>
+            </>
+          ) : (
+            <>
+              <div style={{ display: "flex", justifyContent: "flex-end" }}>
+                <button type="button" onClick={() => setVer((v) => !v)} style={{ background: "none", border: "none", color: T.frio, fontFamily: body, fontSize: 12, cursor: "pointer", textDecoration: "underline", padding: 0 }}>{ver ? "Ocultar" : "Mostrar"}</button>
+              </div>
+              <Field label="Nueva contraseña">
+                <input style={inputStyle} type={ver ? "text" : "password"} autoComplete="new-password" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={nueva} onChange={(e) => setNueva(e.target.value)} />
+              </Field>
+              <Field label="Confirmar nueva contraseña">
+                <input style={inputStyle} type={ver ? "text" : "password"} autoComplete="new-password" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={nueva2} onChange={(e) => setNueva2(e.target.value)} onKeyDown={(e) => e.key === "Enter" && guardar()} />
+              </Field>
+              {error && <p style={{ color: T.danger, fontSize: 13, margin: 0 }}>{error}</p>}
+              <button style={{ ...btn(T.orange), opacity: cargando ? 0.6 : 1 }} disabled={cargando} onClick={guardar}>{cargando ? "Guardando…" : "Guardar contraseña"}</button>
+            </>
+          )}
+        </div>
+      </div>
     </div>
   );
 }
