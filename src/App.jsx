@@ -942,20 +942,45 @@ function PantallaMensaje({ titulo, texto }) {
 }
 
 function Login() {
+  const [modo, setModo] = useState("entrar"); /* "entrar" | "crear" */
   const [correo, setCorreo] = useState("");
   const [clave, setClave] = useState("");
+  const [clave2, setClave2] = useState("");
   const [verClave, setVerClave] = useState(false);
   const [error, setError] = useState(null);
+  const [ok, setOk] = useState(null);
   const [cargando, setCargando] = useState(false);
+  const crear = modo === "crear";
+
+  const cambiarModo = (m) => { setModo(m); setError(null); setOk(null); setClave(""); setClave2(""); };
 
   const entrar = async () => {
     if (!correo.trim() || !clave) { setError("Escribe el correo y la contraseña."); return; }
-    setError(null);
-    setCargando(true);
+    setError(null); setOk(null); setCargando(true);
     const { error: e } = await supabase.auth.signInWithPassword({ email: correo.trim(), password: clave });
     setCargando(false);
     if (e) setError("Correo o contraseña incorrectos, o no hay conexión a internet.");
   };
+
+  const registrar = async () => {
+    const em = correo.trim().toLowerCase();
+    if (!em || !clave || !clave2) { setError("Completa todos los campos."); return; }
+    if (clave.length < 6) { setError("La contraseña debe tener al menos 6 caracteres."); return; }
+    if (clave !== clave2) { setError("Las contraseñas no coinciden."); return; }
+    setError(null); setOk(null); setCargando(true);
+    const { data, error: e } = await supabase.auth.signUp({ email: em, password: clave });
+    setCargando(false);
+    if (e) {
+      if (/already registered|already exists/i.test(e.message || "")) setError("Ese correo ya tiene una cuenta. Inicia sesión.");
+      else setError("No se pudo crear la cuenta. Verifica que el administrador te haya invitado con este correo.");
+      return;
+    }
+    if (data && data.session) { /* sesión abierta: la app entra sola */ return; }
+    setOk("Cuenta creada. Ya puedes iniciar sesión con tu correo y contraseña. Si tu empresa pide confirmar el correo, revisa tu bandeja primero.");
+    setModo("entrar"); setClave(""); setClave2("");
+  };
+
+  const enviar = () => (crear ? registrar() : entrar());
 
   return (
     <div style={{ minHeight: "100vh", background: T.bg, fontFamily: body, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
@@ -981,7 +1006,7 @@ function Login() {
                 autoComplete="current-password"
                 value={clave}
                 onChange={(e) => setClave(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && entrar()}
+                onKeyDown={(e) => e.key === "Enter" && !crear && enviar()}
               />
               <button
                 type="button"
@@ -1004,13 +1029,27 @@ function Login() {
               </button>
             </div>
           </Field>
+          {crear && (
+            <Field label="Confirmar contraseña">
+              <input style={inputStyle} type={verClave ? "text" : "password"} autoComplete="new-password" value={clave2} onChange={(e) => setClave2(e.target.value)} onKeyDown={(e) => e.key === "Enter" && enviar()} />
+            </Field>
+          )}
           {error && <p style={{ color: T.danger, fontSize: 13, margin: 0 }}>{error}</p>}
-          <button style={{ ...btn(T.orange), opacity: cargando ? 0.6 : 1 }} disabled={cargando} onClick={entrar}>
-            {cargando ? "Entrando…" : "Entrar"}
+          {ok && <p style={{ color: T.ok, fontSize: 13, margin: 0, lineHeight: 1.5 }}>{ok}</p>}
+          <button style={{ ...btn(T.orange), opacity: cargando ? 0.6 : 1 }} disabled={cargando} onClick={enviar}>
+            {cargando ? (crear ? "Creando…" : "Entrando…") : (crear ? "Crear cuenta" : "Entrar")}
           </button>
+          <div style={{ fontSize: 13, color: T.inkSoft, textAlign: "center" }}>
+            {crear ? (
+              <>¿Ya tienes cuenta? <button type="button" onClick={() => cambiarModo("entrar")} style={{ background: "none", border: "none", color: T.frio, fontFamily: body, fontSize: 13, fontWeight: 600, cursor: "pointer", padding: 0, textDecoration: "underline" }}>Inicia sesión</button></>
+            ) : (
+              <>¿Primera vez y te invitaron? <button type="button" onClick={() => cambiarModo("crear")} style={{ background: "none", border: "none", color: T.frio, fontFamily: body, fontSize: 13, fontWeight: 600, cursor: "pointer", padding: 0, textDecoration: "underline" }}>Crear cuenta</button></>
+            )}
+          </div>
           <p style={{ fontSize: 12, color: T.inkSoft, margin: 0, lineHeight: 1.5 }}>
-            El acceso lo entrega el administrador del sistema. Tras iniciar sesión una vez, la app recuerda al usuario
-            y puede registrar datos sin conexión: se sincronizan al volver el internet.
+            {crear
+              ? "Regístrate con el mismo correo con el que te invitó el administrador. Entrarás con el rol que te asignaron."
+              : "El acceso lo entrega el administrador del sistema. Tras iniciar sesión una vez, la app recuerda al usuario y puede registrar datos sin conexión: se sincronizan al volver el internet."}
           </p>
         </div>
       </div>
