@@ -972,7 +972,7 @@ function Login() {
     setCargando(false);
     if (e) {
       if (/already registered|already exists/i.test(e.message || "")) setError("Ese correo ya tiene una cuenta. Inicia sesión.");
-      else setError("No se pudo crear la cuenta. Verifica que el administrador te haya invitado con este correo.");
+      else setError("Error: " + (e.message || "desconocido") + (e.status ? " (" + e.status + ")" : ""));
       return;
     }
     if (data && data.session) { /* sesión abierta: la app entra sola */ return; }
