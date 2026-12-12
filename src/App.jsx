@@ -305,6 +305,7 @@ function cargarInventarioFMO() {
 
 export default function TPMFMO() {
   const [usuario, setUsuario] = useState(null);
+  const [perfil, setPerfil] = useState(null); /* { rol, orgId, nombre } del usuario que inició sesión */
   const [autListo, setAutListo] = useState(false);
   const [equipos, setEquipos] = useState([]);
   const [atenciones, setAtenciones] = useState([]);
@@ -431,11 +432,16 @@ export default function TPMFMO() {
           const am = await supabase.from("amef_scores").select("*");
           if (!am.error && am.data) { const o = {}; am.data.forEach((r) => { o[r.causa] = { g: +r.g || 5, d: +r.d || 5 }; }); setAmef(o); }
         } catch (e5) { /* tabla amef_scores aún no creada */ }
+        try {
+          const pf = await supabase.from("perfiles").select("rol,org_id,nombre").eq("id", usuario.id).maybeSingle();
+          if (!pf.error && pf.data) { const p = { rol: pf.data.rol, orgId: pf.data.org_id, nombre: pf.data.nombre }; setPerfil(p); try { localStorage.setItem("tpm-fmo-perfil", JSON.stringify(p)); } catch (e6) {} }
+        } catch (e6) { /* perfil aún no disponible */ }
       } catch (e) {
         try {
           const c = JSON.parse(localStorage.getItem(claveCache));
           if (c) { setEquipos(c.equipos || []); setAtenciones(c.atenciones || []); setLecturas(c.lecturas || []); setJornadas(c.jornadas || []); setAires(c.aires || []); setObservaciones(c.observaciones || []); setOrdenes(c.ordenes || []); setAmef(c.amef || {}); }
         } catch (e2) { /* sin caché */ }
+        try { const p = JSON.parse(localStorage.getItem("tpm-fmo-perfil") || "null"); if (p) setPerfil(p); } catch (e3) { /* sin perfil en caché */ }
       }
       setPendientes(leerOutbox().length);
       setCargado(true);
@@ -706,8 +712,9 @@ export default function TPMFMO() {
 
   const cerrarSesion = async () => {
     try { localStorage.removeItem("tpm-fmo-usuario"); } catch (e) {}
+    try { localStorage.removeItem("tpm-fmo-perfil"); } catch (e) {}
     try { await supabase.auth.signOut(); } catch (e) { /* sin conexión */ }
-    setUsuario(null);
+    setUsuario(null); setPerfil(null);
     setEquipos([]); setAtenciones([]); setLecturas([]); setJornadas([]); setAires([]); setObservaciones([]); setOrdenes([]); setAmef({}); setTab("tablero");
   };
 
@@ -752,6 +759,15 @@ export default function TPMFMO() {
     persistir([{ tabla: "amef_scores", op: "upsert", datos: { causa, user_id: usuario.id, g: act.g, d: act.d } }]);
   };
 
+  /* ---- permisos por rol (admin, jefe, supervisor, tecnico) ---- */
+  const rol = perfil?.rol || null; /* null = aún sin cargar: se muestra todo para no romper la vista */
+  const rolLabel = { admin: "Administrador", jefe: "Jefe", supervisor: "Supervisor", tecnico: "Técnico" }[rol] || null;
+  const permisos = {
+    equipos: !rol || rol === "admin" || rol === "jefe", /* agregar / editar / eliminar equipos */
+    ordenes: !rol || rol === "admin" || rol === "jefe", /* crear / asignar / eliminar órdenes */
+    admin: rol === "admin",                             /* gestión de usuarios (a futuro) */
+  };
+
   const tabs = [["tablero", "Tablero"], ["ordenes", "Órdenes"], ["equipos", "Equipos"], ["atencion", "Registrar"], ["jornadas", "Jornadas"], ["aires", "Equipos instalados"], ["diario", "Diario"], ["analisis", "Análisis"], ["guia", "Guía"]];
 
   if (!supabase) return <PantallaMensaje titulo="Falta configurar" texto="Abre src/App.jsx y pega el Project URL y la anon key del proyecto de Supabase en las dos líneas marcadas al inicio del archivo." />;
@@ -792,6 +808,11 @@ export default function TPMFMO() {
                     color: enLinea ? "#7FD9A4" : "#F5A3A6" }}>
                   {enLinea ? (pendientes ? `En línea · subiendo ${pendientes}…` : "En línea · sincronizado") : `Sin conexión · ${pendientes} por subir`}
                 </span>
+                {rolLabel && (
+                  <span title="Tu rol en esta cuenta" style={{ fontFamily: display, fontSize: 12, letterSpacing: "0.04em", textTransform: "uppercase", padding: "3px 9px", borderRadius: 4, background: "rgba(242,183,5,0.16)", color: T.orange, border: "1px solid rgba(242,183,5,0.4)" }}>
+                    {rolLabel}
+                  </span>
+                )}
                 <button onClick={cerrarSesion}
                   style={{ background: "transparent", border: "1px solid #5C5C58", color: "#B5B5B0", borderRadius: 4, padding: "3px 10px", fontFamily: display, fontSize: 13, letterSpacing: "0.04em", textTransform: "uppercase", cursor: "pointer" }}>
                   Salir
@@ -835,8 +856,8 @@ export default function TPMFMO() {
 
       <main style={{ maxWidth: 900, margin: "0 auto", padding: "20px 16px 60px" }}>
         {tab === "tablero" && <Tablero equipos={equiposActivos} atenciones={atenciones} lecturas={lecturas} observaciones={observaciones} alertasPrev={alertasPrev} alertasTemp={alertasTemp} irA={setTab} onIrEquipo={irAEquipo} onEjemplo={cargarEjemplo} onReal={cargarReal} />}
-        {tab === "ordenes" && <Ordenes equipos={equiposActivos} ordenes={ordenes} onCrear={crearOrden} onActualizar={actualizarOrden} onEliminar={eliminarOrden} />}
-        {tab === "equipos" && <Equipos equipos={equipos} atenciones={atenciones} lecturas={lecturas} observaciones={observaciones} foco={focoEquipo} onAgregar={agregarEquipo} onEliminar={eliminarEquipo} onEditar={editarEquipo} onRegistrar={irARegistrar} onAgregarObs={agregarObservacion} onResolverObs={resolverObservacion} onEliminarObs={eliminarObservacion} onEliminarAtencion={eliminarAtencion} onEditarAtencion={pedirEditarAtencion} onReemplazar={reemplazarEquipo} />}
+        {tab === "ordenes" && <Ordenes equipos={equiposActivos} ordenes={ordenes} onCrear={crearOrden} onActualizar={actualizarOrden} onEliminar={eliminarOrden} puede={permisos.ordenes} />}
+        {tab === "equipos" && <Equipos equipos={equipos} atenciones={atenciones} lecturas={lecturas} observaciones={observaciones} foco={focoEquipo} onAgregar={agregarEquipo} onEliminar={eliminarEquipo} onEditar={editarEquipo} onRegistrar={irARegistrar} onAgregarObs={agregarObservacion} onResolverObs={resolverObservacion} onEliminarObs={eliminarObservacion} onEliminarAtencion={eliminarAtencion} onEditarAtencion={pedirEditarAtencion} onReemplazar={reemplazarEquipo} puede={permisos.equipos} />}
         {tab === "atencion" && <Registrar equipos={equipos} onAtencion={registrarAtencion} onLectura={registrarLectura} preseleccion={preseleccion} onObservacion={agregarObservacion} editar={editAtencion} onActualizar={actualizarAtencion} onCancelEdit={() => setEditAtencion(null)} />}
         {tab === "jornadas" && <Jornadas equipos={equipos} jornadas={jornadas} onRegistrar={registrarJornada} onEliminar={eliminarJornada} onActualizar={actualizarJornada} />}
         {tab === "aires" && <AiresMontados aires={aires} onRegistrar={registrarAire} onEliminar={eliminarAire} onAlPlan={aireAlPlan} onActualizar={actualizarAire} />}
@@ -1247,7 +1268,7 @@ function FichaCampos({ f, set, gerenciasExistentes, idLista }) {
   );
 }
 
-function Equipos({ equipos, atenciones, lecturas, observaciones = [], foco, onAgregar, onEliminar, onEditar, onRegistrar, onAgregarObs, onResolverObs, onEliminarObs, onEliminarAtencion, onEditarAtencion, onReemplazar }) {
+function Equipos({ equipos, atenciones, lecturas, observaciones = [], foco, onAgregar, onEliminar, onEditar, onRegistrar, onAgregarObs, onResolverObs, onEliminarObs, onEliminarAtencion, onEditarAtencion, onReemplazar, puede = true }) {
   const vacio = { nombre: "", tipo: TIPOS_EQUIPO[0], gerencia: "", ubicacion: "", marcaModelo: "", serial: "", refrigerante: REFRIGERANTES[0], anio: "", capacidad: "", criticidad: "B", intervaloDias: "90", ultimoPrev: hoy(), tempMin: "", tempMax: "" };
   const [f, setF] = useState(vacio);
   const [busqueda, setBusqueda] = useState("");
@@ -1327,11 +1348,13 @@ function Equipos({ equipos, atenciones, lecturas, observaciones = [], foco, onAg
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-      <section style={{ background: T.panel, border: `1.5px solid ${T.line}`, borderRadius: 8, padding: 16 }}>
-        <h2 style={h2Style}>Nuevo equipo · ficha técnica</h2>
-        <FichaCampos f={f} set={set} gerenciasExistentes={gerenciasExistentes} idLista="lista-gerencias" />
-        <button style={{ ...btn(T.orange), marginTop: 12 }} onClick={agregar}>Agregar equipo</button>
-      </section>
+      {puede && (
+        <section style={{ background: T.panel, border: `1.5px solid ${T.line}`, borderRadius: 8, padding: 16 }}>
+          <h2 style={h2Style}>Nuevo equipo · ficha técnica</h2>
+          <FichaCampos f={f} set={set} gerenciasExistentes={gerenciasExistentes} idLista="lista-gerencias" />
+          <button style={{ ...btn(T.orange), marginTop: 12 }} onClick={agregar}>Agregar equipo</button>
+        </section>
+      )}
 
       <section style={{ background: T.panel, border: `1.5px solid ${T.line}`, borderRadius: 8, padding: 16 }}>
         <h2 style={h2Style}>
@@ -1427,8 +1450,8 @@ function Equipos({ equipos, atenciones, lecturas, observaciones = [], foco, onAg
                         </div>
 
                         <div style={{ marginTop: 10, display: "flex", gap: 8, flexWrap: "wrap" }}>
-                          <button style={btnGhost(T.steel)} onClick={() => abrirEdicion(e)}>Editar</button>
-                          {onReemplazar && <button style={btnGhost(T.frio)} onClick={() => abrirReemplazo(e)}>Reemplazar</button>}
+                          {puede && <button style={btnGhost(T.steel)} onClick={() => abrirEdicion(e)}>Editar</button>}
+                          {puede && onReemplazar && <button style={btnGhost(T.frio)} onClick={() => abrirReemplazo(e)}>Reemplazar</button>}
                           <button style={btnGhost(T.danger)} onClick={() => onRegistrar(e.id, "correctiva")}>+ Correctivo</button>
                           <button style={btnGhost(T.ok)} onClick={() => onRegistrar(e.id, "preventiva")}>+ Preventivo</button>
                           <button style={{ ...btnGhost(pend.length > 0 ? T.warn : T.inkSoft) }} onClick={() => setObsAbierto({ ...obsAbierto, [e.id]: !verObs })}>
@@ -1437,7 +1460,7 @@ function Equipos({ equipos, atenciones, lecturas, observaciones = [], foco, onAg
                           <button style={btnGhost(T.inkSoft)} onClick={() => setHistAbierto({ ...histAbierto, [e.id]: !verHist })}>
                             {verHist ? "Ocultar historial" : `Historial (${hist.length})`}
                           </button>
-                          <button style={btnGhost(T.inkSoft)} onClick={() => onEliminar(e.id)}>Eliminar</button>
+                          {puede && <button style={btnGhost(T.inkSoft)} onClick={() => onEliminar(e.id)}>Eliminar</button>}
                         </div>
 
                         {verObs && (
@@ -1559,7 +1582,7 @@ function Equipos({ equipos, atenciones, lecturas, observaciones = [], foco, onAg
                 <div key={e.id} style={{ display: "flex", alignItems: "center", gap: 10, border: `1.5px solid ${T.line}`, borderRadius: 8, padding: "8px 12px", flexWrap: "wrap" }}>
                   <strong style={{ fontFamily: display, fontSize: 16, textTransform: "uppercase" }}>{e.nombre}</strong>
                   <span style={{ fontFamily: mono, fontSize: 12.5, color: T.inkSoft, flex: 1, minWidth: 160 }}>{gerenciaDe(e)} · {e.ubicacion}{e.fechaRetiro ? ` · retirado ${fmtF(e.fechaRetiro)}` : ""}{e.reemplazo ? ` · reemplazado por ${e.reemplazo}` : ""}</span>
-                  {onEliminar && <button style={btnGhost(T.danger)} onClick={() => onEliminar(e.id)}>Eliminar definitivo</button>}
+                  {puede && onEliminar && <button style={btnGhost(T.danger)} onClick={() => onEliminar(e.id)}>Eliminar definitivo</button>}
                 </div>
               ))}
             </div>
@@ -3274,7 +3297,7 @@ function Analisis({ equipos, equiposActivos, atenciones, lecturas, jornadas, onE
 const td = { padding: "7px 12px", whiteSpace: "nowrap" };
 
 /* ============================================================ GUÍA */
-function Ordenes({ equipos, ordenes, onCrear, onActualizar, onEliminar }) {
+function Ordenes({ equipos, ordenes, onCrear, onActualizar, onEliminar, puede = true }) {
   const [fEstado, setFEstado] = useState("todas");
   const [fTurno, setFTurno] = useState("todos");
   const [abierto, setAbierto] = useState(false);
@@ -3321,16 +3344,18 @@ function Ordenes({ equipos, ordenes, onCrear, onActualizar, onEliminar }) {
     <div>
       <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 10, marginBottom: 10 }}>
         <h2 style={h2Style}>Órdenes de trabajo</h2>
-        <div style={{ marginLeft: "auto", display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <button onClick={() => { setRapidoOpen(!rapidoOpen); setAbierto(false); }} style={btnGhost(T.frio)}>⚡ Captura rápida</button>
-          <button onClick={() => { setAbierto(!abierto); setRapidoOpen(false); }} style={btn(T.orange)}>{abierto ? "Cerrar" : "+ Nueva orden"}</button>
-        </div>
+        {puede && (
+          <div style={{ marginLeft: "auto", display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <button onClick={() => { setRapidoOpen(!rapidoOpen); setAbierto(false); }} style={btnGhost(T.frio)}>⚡ Captura rápida</button>
+            <button onClick={() => { setAbierto(!abierto); setRapidoOpen(false); }} style={btn(T.orange)}>{abierto ? "Cerrar" : "+ Nueva orden"}</button>
+          </div>
+        )}
       </div>
       <p style={{ fontSize: 13, color: T.inkSoft, margin: "0 0 14px", maxWidth: "72ch", lineHeight: 1.5 }}>
         El jefe crea la orden y la asigna a un turno. El supervisor de ese turno y su grupo la ven, la trabajan y la cierran.
       </p>
 
-      {rapidoOpen && (
+      {puede && rapidoOpen && (
         <div style={{ background: T.panel, border: `1px solid ${T.line}`, borderLeft: `5px solid ${T.frio}`, borderRadius: 12, padding: 16, marginBottom: 18 }}>
           <strong style={{ fontFamily: display, fontSize: 16, textTransform: "uppercase" }}>⚡ Captura rápida</strong>
           <p style={{ fontSize: 12.5, color: T.inkSoft, margin: "4px 0 10px" }}>Elige el turno y escribe una tarea por línea, como en el chat. Cada línea se crea como una orden abierta.</p>
@@ -3347,7 +3372,7 @@ function Ordenes({ equipos, ordenes, onCrear, onActualizar, onEliminar }) {
         </div>
       )}
 
-      {abierto && (
+      {puede && abierto && (
         <div style={{ background: T.panel, border: `1px solid ${T.line}`, borderRadius: 12, padding: 16, marginBottom: 18 }}>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 12 }}>
             <Field label="Equipo" ancho={220}>
@@ -3407,7 +3432,7 @@ function Ordenes({ equipos, ordenes, onCrear, onActualizar, onEliminar }) {
               {o.estado === "abierta" && <button onClick={() => onActualizar(o.id, { estado: "en_progreso" })} style={btn(T.warn, true)}>Iniciar</button>}
               {o.estado === "en_progreso" && <button onClick={() => onActualizar(o.id, { estado: "cerrada" })} style={btn(T.ok, true)}>Cerrar</button>}
               {o.estado === "cerrada" && <button onClick={() => onActualizar(o.id, { estado: "abierta" })} style={btnGhost(T.inkSoft)}>Reabrir</button>}
-              <button onClick={() => onEliminar(o.id)} style={btnGhost(T.danger)}>Eliminar</button>
+              {puede && <button onClick={() => onEliminar(o.id)} style={btnGhost(T.danger)}>Eliminar</button>}
             </div>
           </div>
         );
