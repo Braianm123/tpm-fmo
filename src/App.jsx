@@ -1003,7 +1003,10 @@ function Login() {
               <input
                 style={{ ...inputStyle, paddingRight: 44 }}
                 type={verClave ? "text" : "password"}
-                autoComplete="current-password"
+                autoComplete={crear ? "new-password" : "current-password"}
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
                 value={clave}
                 onChange={(e) => setClave(e.target.value)}
                 onKeyDown={(e) => e.key === "Enter" && !crear && enviar()}
@@ -1031,7 +1034,7 @@ function Login() {
           </Field>
           {crear && (
             <Field label="Confirmar contraseña">
-              <input style={inputStyle} type={verClave ? "text" : "password"} autoComplete="new-password" value={clave2} onChange={(e) => setClave2(e.target.value)} onKeyDown={(e) => e.key === "Enter" && enviar()} />
+              <input style={inputStyle} type={verClave ? "text" : "password"} autoComplete="new-password" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={clave2} onChange={(e) => setClave2(e.target.value)} onKeyDown={(e) => e.key === "Enter" && enviar()} />
             </Field>
           )}
           {error && <p style={{ color: T.danger, fontSize: 13, margin: 0 }}>{error}</p>}
