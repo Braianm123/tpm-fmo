@@ -972,7 +972,7 @@ function Login() {
     setCargando(false);
     if (e) {
       if (/already registered|already exists/i.test(e.message || "")) setError("Ese correo ya tiene una cuenta. Inicia sesión.");
-      else setError("Error: " + (e.message || "desconocido") + (e.status ? " (" + e.status + ")" : ""));
+      else setError("No se pudo crear la cuenta. Verifica que el administrador te haya invitado con este correo e inténtalo de nuevo.");
       return;
     }
     if (data && data.session) { /* sesión abierta: la app entra sola */ return; }
@@ -988,10 +988,9 @@ function Login() {
       <div style={{ width: "100%", maxWidth: 400 }}>
         <div style={{ background: "#0D0D0D", borderRadius: "10px 10px 0 0", padding: "20px 22px 16px", color: "#fff" }}>
           <img src={LOGO_LOCKUP} alt="CVG · Ferrominera Orinoco" style={{ height: 46, width: "auto", display: "block", marginBottom: 12 }} />
-          <h1 style={{ fontFamily: display, fontSize: 28, margin: 0, textTransform: "uppercase", letterSpacing: "0.02em" }}>
-            TPM FMO <span style={{ color: T.orange }}>· Refrigeración</span>
+          <h1 style={{ fontFamily: display, fontSize: 26, margin: 0, textTransform: "uppercase", letterSpacing: "0.02em", lineHeight: 1.05 }}>
+            TPM FMO <span style={{ color: T.orange }}>· Mantenimiento Preventivo Total</span>
           </h1>
-          <p style={{ margin: "3px 0 0", fontSize: 12.5, color: "#B5B5B0" }}>Servicios Industriales · Gestión del mantenimiento</p>
         </div>
         <div aria-hidden="true" style={{ height: 5, background: "linear-gradient(90deg, #F2B705 0%, #C8901A 45%, #8C6014 100%)" }} />
         <div style={{ background: T.panel, border: `1.5px solid ${T.line}`, borderTop: "none", borderRadius: "0 0 10px 10px", padding: 22, display: "flex", flexDirection: "column", gap: 12 }}>
@@ -1071,7 +1070,7 @@ function Tablero({ equipos, atenciones, lecturas, observaciones = [], alertasPre
   if (!equipos.length)
     return (
       <div style={{ background: T.panel, border: `1.5px solid ${T.line}`, borderRadius: 8, padding: "28px 24px" }}>
-        <p style={{ fontFamily: display, fontSize: 26, fontWeight: 700, margin: "0 0 6px", textTransform: "uppercase" }}>TPM FMO · Área de Refrigeración</p>
+        <p style={{ fontFamily: display, fontSize: 26, fontWeight: 700, margin: "0 0 6px", textTransform: "uppercase" }}>TPM FMO · Mantenimiento Preventivo Total</p>
         <p style={{ color: T.inkSoft, margin: "0 0 18px", maxWidth: 620 }}>
           Sistema de gestión del mantenimiento de los equipos de frío: inventario con ficha técnica y criticidad,
           preventivos por calendario con checklist guiado, control de temperaturas y consumo de refrigerante,
@@ -3589,8 +3588,8 @@ function Guia({ onVaciar, onReal }) {
           <strong>TPM</strong> son las siglas de <strong>Mantenimiento Productivo Total</strong> (Total Productive
           Maintenance), la metodología de gestión que busca cero fallas y cero pérdidas en los equipos; y
           <strong> FMO</strong> son las siglas de <strong>Ferrominera Orinoco</strong>. TPM FMO es, entonces, el sistema
-          de gestión del mantenimiento de los <strong>equipos de refrigeración</strong> del área de
-          Servicios Industriales: el inventario completo con su ficha técnica, el calendario de preventivos con
+          de gestión del mantenimiento de los <strong>equipos de refrigeración</strong>: el inventario
+          completo con su ficha técnica, el calendario de preventivos con
           alertas automáticas, el registro de cada falla atendida y los indicadores que muestran cómo se está
           desempeñando el parque de equipos.
         </p>
@@ -3750,7 +3749,7 @@ function Guia({ onVaciar, onReal }) {
       </section>
 
       <p style={{ fontSize: 12, color: T.inkSoft, textAlign: "center", margin: "4px 0 0" }}>
-        TPM FMO · Módulo Refrigeración · CVG Ferrominera Orinoco · Servicios Industriales
+        TPM FMO · Mantenimiento Preventivo Total · CVG Ferrominera Orinoco
       </p>
     </div>
   );
