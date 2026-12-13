@@ -45,6 +45,7 @@ const aEquipoDB = (e, userId) => ({
   criticidad: e.criticidad, intervalo_dias: +e.intervaloDias, ultimo_prev: e.ultimoPrev,
   temp_min: numONulo(e.tempMin), temp_max: numONulo(e.tempMax),
   estado: e.estado || "activo", fecha_retiro: e.fechaRetiro || null, reemplazo: e.reemplazo || null,
+  area_id: e.areaId || null,
 });
 const deEquipoDB = (r) => ({
   id: r.id, nombre: r.nombre, tipo: r.tipo, gerencia: r.gerencia, ubicacion: r.ubicacion,
@@ -54,6 +55,7 @@ const deEquipoDB = (r) => ({
   tempMin: r.temp_min == null ? "" : String(r.temp_min),
   tempMax: r.temp_max == null ? "" : String(r.temp_max),
   estado: r.estado || "activo", fechaRetiro: r.fecha_retiro || "", reemplazo: r.reemplazo || "",
+  areaId: r.area_id || null,
 });
 const aAtencionDB = (a, userId) => ({
   id: a.id, user_id: userId, equipo_id: a.equipoId, tipo: a.tipo, fecha: a.fecha,
@@ -75,22 +77,24 @@ const deLecturaDB = (r) => ({
 const aJornadaDB = (j, userId) => ({
   id: j.id, user_id: userId, gerencia: j.gerencia, fecha_inicio: j.fechaInicio, fecha_fin: j.fechaFin || j.fechaInicio,
   equipos_atendidos: +j.equiposAtendidos || 0, tecnico: j.tecnico || "", nota: j.nota || "", desglose: j.desglose || [],
+  area_id: j.areaId || null,
 });
 const deJornadaDB = (r) => ({
   id: r.id, gerencia: r.gerencia, fechaInicio: r.fecha_inicio, fechaFin: r.fecha_fin,
   equiposAtendidos: +r.equipos_atendidos || 0, tecnico: r.tecnico || "", nota: r.nota || "",
-  desglose: r.desglose || [],
+  desglose: r.desglose || [], areaId: r.area_id || null,
 });
 /* aires montados (instalaciones nuevas, inventario VISCO) */
 const aAireDB = (a, userId) => ({
   id: a.id, user_id: userId, n: a.n == null || a.n === "" ? null : +a.n, lugar: a.lugar, marca: a.marca || "",
   tipo: a.tipo || "Split", capacidad: a.capacidad || "", fecha_montaje: a.fechaMontaje || null,
   serial: a.serial || "", codigo_visco: a.codigoVisco || "", nota: a.nota || "",
+  area_id: a.areaId || null,
 });
 const deAireDB = (r) => ({
   id: r.id, n: r.n == null ? null : +r.n, lugar: r.lugar, marca: r.marca || "", tipo: r.tipo || "Split",
   capacidad: r.capacidad || "", fechaMontaje: r.fecha_montaje || "", serial: r.serial || "",
-  codigoVisco: r.codigo_visco || "", nota: r.nota || "",
+  codigoVisco: r.codigo_visco || "", nota: r.nota || "", areaId: r.area_id || null,
 });
 /* observaciones / pendientes por equipo */
 const aObservacionDB = (o, userId) => ({
@@ -107,11 +111,28 @@ const aOrdenDB = (o, userId) => ({
   id: o.id, user_id: userId, equipo_id: o.equipoId, descripcion: o.descripcion || "", tipo: o.tipo || "correctivo",
   prioridad: o.prioridad || "media", estado: o.estado || "abierta", turno: o.turno || "", supervisor: o.supervisor || "",
   tecnico: o.tecnico || "", fecha_creada: o.fechaCreada || null, fecha_vence: o.fechaVence || null, nota: o.nota || "",
+  area_id: o.areaId || null,
 });
 const deOrdenDB = (r) => ({
   id: r.id, equipoId: r.equipo_id, descripcion: r.descripcion || "", tipo: r.tipo || "correctivo",
   prioridad: r.prioridad || "media", estado: r.estado || "abierta", turno: r.turno || "", supervisor: r.supervisor || "",
-  tecnico: r.tecnico || "", fechaCreada: r.fecha_creada || "", fechaVence: r.fecha_vence || "", nota: r.nota || "",
+  tecnico: r.tecnico || "", fechaCreada: r.fecha_creada || "", fechaVence: r.fecha_vence || "", nota: r.nota || "", areaId: r.area_id || null,
+});
+
+/* áreas de trabajo (multi-área) */
+const deAreaDB = (r) => ({
+  id: r.id, nombre: r.nombre, termino: r.termino || "Equipo", mide: r.mide || "", unidad: r.unidad || "",
+  objMin: r.obj_min == null ? "" : String(r.obj_min), objMax: r.obj_max == null ? "" : String(r.obj_max),
+  usaRefrigerante: !!r.usa_refrigerante, usaInstalados: !!r.usa_instalados, usaInventario: !!r.usa_inventario,
+  orden: r.orden || 0,
+});
+const aAreaDB = (a, orgId) => ({
+  id: a.id, org_id: orgId || undefined, nombre: a.nombre, termino: a.termino || "Equipo",
+  mide: a.mide || null, unidad: a.unidad || null,
+  obj_min: a.objMin === "" || a.objMin == null ? null : +a.objMin,
+  obj_max: a.objMax === "" || a.objMax == null ? null : +a.objMax,
+  usa_refrigerante: !!a.usaRefrigerante, usa_instalados: !!a.usaInstalados, usa_inventario: !!a.usaInventario,
+  orden: +a.orden || 0,
 });
 
 const TIPOS_EQUIPO = ["Split", "A/A ventana", "Central / compacto", "Aire de precisión", "Cava / cuarto frío", "Chiller", "Nevera / congelador", "Bebedero", "Otro"];
@@ -347,6 +368,8 @@ export default function TPMFMO() {
   const [observaciones, setObservaciones] = useState([]);
   const [ordenes, setOrdenes] = useState([]);
   const [amef, setAmef] = useState({});
+  const [areas, setAreas] = useState([]); /* áreas de trabajo de la empresa */
+  const [areaActiva, setAreaActiva] = useState(() => { try { return localStorage.getItem("tpm-fmo-area") || null; } catch (e) { return null; } });
   const [miembros, setMiembros] = useState([]); /* perfiles de la empresa (gestión de usuarios) */
   const [invitaciones, setInvitaciones] = useState([]); /* invitaciones pendientes */
   const [preseleccion, setPreseleccion] = useState(null); /* equipo elegido desde su tarjeta para registrar falla/preventivo */
@@ -468,6 +491,10 @@ export default function TPMFMO() {
           if (!am.error && am.data) { const o = {}; am.data.forEach((r) => { o[r.causa] = { g: +r.g || 5, d: +r.d || 5 }; }); setAmef(o); }
         } catch (e5) { /* tabla amef_scores aún no creada */ }
         try {
+          const ar = await supabase.from("areas").select("*").order("orden").order("creado");
+          if (!ar.error && ar.data) { const lista = ar.data.map(deAreaDB); setAreas(lista); if (lista.length && (!areaActiva || !lista.some((x) => x.id === areaActiva))) { setAreaActiva(lista[0].id); try { localStorage.setItem("tpm-fmo-area", lista[0].id); } catch (e) {} } }
+        } catch (e6) { /* tabla areas aún no creada (multi-área sin activar) */ }
+        try {
           const pf = await supabase.from("perfiles").select("rol,org_id,nombre").eq("id", usuario.id).maybeSingle();
           if (!pf.error && pf.data) { const p = { rol: pf.data.rol, orgId: pf.data.org_id, nombre: pf.data.nombre }; setPerfil(p); try { localStorage.setItem("tpm-fmo-perfil", JSON.stringify(p)); } catch (e6) {} }
         } catch (e6) { /* perfil aún no disponible */ }
@@ -500,7 +527,7 @@ export default function TPMFMO() {
   const pedirConfirmacion = (mensaje, alConfirmar) => setConfirmacion({ mensaje, alConfirmar });
 
   const agregarEquipo = (e) => {
-    const nuevo = { id: uid(), ...e };
+    const nuevo = { id: uid(), ...e, areaId: areaActiva };
     setEquipos((xs) => [...xs, nuevo]);
     persistir([{ tabla: "equipos", op: "upsert", datos: aEquipoDB(nuevo, usuario.id) }]);
     notificar("Equipo agregado al inventario");
@@ -512,7 +539,7 @@ export default function TPMFMO() {
   };
   const reemplazarEquipo = (viejoId, nuevo) => {
     const viejo = equipos.find((e) => e.id === viejoId);
-    const nuevoEq = { id: uid(), estado: "activo", ...nuevo };
+    const nuevoEq = { id: uid(), estado: "activo", ...nuevo, areaId: areaActiva };
     const viejoRet = viejo ? { ...viejo, estado: "retirado", fechaRetiro: hoy(), reemplazo: nuevoEq.nombre } : null;
     setEquipos((xs) => [...xs.map((e) => (e.id === viejoId && viejoRet ? viejoRet : e)), nuevoEq]);
     const ops = [{ tabla: "equipos", op: "upsert", datos: aEquipoDB(nuevoEq, usuario.id) }];
@@ -625,7 +652,7 @@ export default function TPMFMO() {
     const ejecutar = async () => {
       if (!enLinea) { notificar("Se necesita internet para la carga masiva inicial"); return; }
       notificar("Cargando Programa 2026 a la nube…");
-      const lote = cargarInventarioFMO().map((e) => aEquipoDB(e, usuario.id));
+      const lote = cargarInventarioFMO().map((e) => aEquipoDB({ ...e, areaId: areaActiva }, usuario.id));
       try {
         for (let i = 0; i < lote.length; i += 100) {
           const { error } = await supabase.from("equipos").upsert(lote.slice(i, i + 100));
@@ -662,7 +689,7 @@ export default function TPMFMO() {
   };
 
   const registrarJornada = (j) => {
-    const nueva = { id: uid(), ...j };
+    const nueva = { id: uid(), ...j, areaId: areaActiva };
     setJornadas((js) => [nueva, ...js]);
     const fecha = j.fechaFin || j.fechaInicio;
     const ops = [{ tabla: "jornadas", op: "upsert", datos: aJornadaDB(nueva, usuario.id) }];
@@ -714,7 +741,7 @@ export default function TPMFMO() {
 
   /* ---- aires montados (instalaciones nuevas) ---- */
   const registrarAire = (a) => {
-    const nuevo = { id: uid(), ...a };
+    const nuevo = { id: uid(), ...a, areaId: areaActiva };
     setAires((xs) => [nuevo, ...xs]);
     persistir([{ tabla: "aires_montados", op: "upsert", datos: aAireDB(nuevo, usuario.id) }]);
     notificar("Equipo instalado registrado");
@@ -753,10 +780,24 @@ export default function TPMFMO() {
     try { localStorage.removeItem("tpm-fmo-perfil"); } catch (e) {}
     try { await supabase.auth.signOut(); } catch (e) { /* sin conexión */ }
     setUsuario(null); setPerfil(null);
-    setEquipos([]); setAtenciones([]); setLecturas([]); setJornadas([]); setAires([]); setObservaciones([]); setOrdenes([]); setAmef({}); setTab("tablero");
+    setEquipos([]); setAtenciones([]); setLecturas([]); setJornadas([]); setAires([]); setObservaciones([]); setOrdenes([]); setAmef({}); setAreas([]); setTab("tablero");
   };
 
-  const equiposActivos = useMemo(() => equipos.filter((e) => e.estado !== "retirado"), [equipos]);
+  /* ---- filtrado por área activa (multi-área) ---- */
+  const hayAreas = areas.length > 0;
+  const area = useMemo(() => areas.find((a) => a.id === areaActiva) || null, [areas, areaActiva]);
+  const enArea = (aid) => !hayAreas || !areaActiva || !aid || aid === areaActiva;
+  const cambiarArea = (id) => { setAreaActiva(id); try { localStorage.setItem("tpm-fmo-area", id); } catch (e) {} };
+  const equiposF = useMemo(() => equipos.filter((e) => enArea(e.areaId)), [equipos, areaActiva, hayAreas]);
+  const idsArea = useMemo(() => new Set(equiposF.map((e) => e.id)), [equiposF]);
+  const atencionesF = useMemo(() => atenciones.filter((a) => idsArea.has(a.equipoId)), [atenciones, idsArea]);
+  const lecturasF = useMemo(() => lecturas.filter((l) => idsArea.has(l.equipoId)), [lecturas, idsArea]);
+  const observacionesF = useMemo(() => observaciones.filter((o) => idsArea.has(o.equipoId)), [observaciones, idsArea]);
+  const ordenesF = useMemo(() => ordenes.filter((o) => enArea(o.areaId)), [ordenes, areaActiva, hayAreas]);
+  const jornadasF = useMemo(() => jornadas.filter((j) => enArea(j.areaId)), [jornadas, areaActiva, hayAreas]);
+  const airesF = useMemo(() => aires.filter((x) => enArea(x.areaId)), [aires, areaActiva, hayAreas]);
+
+  const equiposActivos = useMemo(() => equiposF.filter((e) => e.estado !== "retirado"), [equiposF]);
   const alertasPrev = useMemo(
     () => equiposActivos.map((e) => ({ e, s: estadoEquipo(e) })).filter((x) => x.s.nivel !== "ok")
       .sort((a, b) => (a.e.criticidad === b.e.criticidad ? b.s.uso - a.s.uso : a.e.criticidad.localeCompare(b.e.criticidad))),
@@ -764,15 +805,15 @@ export default function TPMFMO() {
   );
   const alertasTemp = useMemo(
     () => equiposActivos.map((e) => {
-      const ls = lecturas.filter((l) => l.equipoId === e.id);
+      const ls = lecturasF.filter((l) => l.equipoId === e.id);
       return ls.length && ls[0].fuera ? { e, l: ls[0] } : null;
     }).filter(Boolean),
-    [equiposActivos, lecturas]
+    [equiposActivos, lecturasF]
   );
   const nAlertas = alertasPrev.length + alertasTemp.length;
 
   const crearOrden = (o) => {
-    const nueva = { ...o, id: uid(), estado: "abierta", fechaCreada: hoy() };
+    const nueva = { ...o, id: uid(), estado: "abierta", fechaCreada: hoy(), areaId: areaActiva };
     setOrdenes((os) => [nueva, ...os]);
     persistir([{ tabla: "ordenes", op: "upsert", datos: aOrdenDB(nueva, usuario.id) }]);
     notificar("Orden creada");
@@ -834,6 +875,41 @@ export default function TPMFMO() {
     } catch (er) { notificar("No se pudo crear la invitación"); }
   };
 
+  const crearArea = async (a) => {
+    try {
+      const payload = aAreaDB({ ...a, id: uid() }, perfil?.orgId);
+      const q = await supabase.from("areas").insert(payload).select().single();
+      if (q.error) throw q.error;
+      const nueva = deAreaDB(q.data);
+      setAreas((xs) => [...xs, nueva]);
+      cambiarArea(nueva.id);
+      notificar("Área creada");
+    } catch (e) { notificar("No se pudo crear el área"); }
+  };
+  const actualizarArea = async (id, cambios) => {
+    try {
+      const actual = areas.find((x) => x.id === id) || {};
+      const merged = { ...actual, ...cambios, id };
+      const q = await supabase.from("areas").update(aAreaDB(merged, perfil?.orgId)).eq("id", id);
+      if (q.error) throw q.error;
+      setAreas((xs) => xs.map((x) => (x.id === id ? merged : x)));
+      notificar("Área actualizada");
+    } catch (e) { notificar("No se pudo actualizar el área"); }
+  };
+  const eliminarArea = (id) => {
+    if (areas.length <= 1) { notificar("Debe quedar al menos un área"); return; }
+    pedirConfirmacion("¿Eliminar esta área? Solo se puede si no tiene equipos asignados.", async () => {
+      try {
+        const q = await supabase.from("areas").delete().eq("id", id);
+        if (q.error) throw q.error;
+        const resto = areas.filter((x) => x.id !== id);
+        setAreas(resto);
+        if (areaActiva === id && resto.length) cambiarArea(resto[0].id);
+        notificar("Área eliminada");
+      } catch (e) { notificar("No se pudo eliminar. Reasigna primero sus equipos a otra área."); }
+    });
+  };
+
   const renombrarMiembro = async (id, nombre) => {
     const n = (nombre || "").trim();
     if (!n) { notificar("Escribe un nombre"); return; }
@@ -872,7 +948,7 @@ export default function TPMFMO() {
     admin: rol === "admin",                             /* gestión de usuarios (a futuro) */
   };
 
-  const tabs = [["tablero", "Tablero"], ["ordenes", "Órdenes"], ["equipos", "Equipos"], ["atencion", "Registrar"], ["jornadas", "Jornadas"], ["aires", "Equipos instalados"], ["diario", "Diario"], ["analisis", "Análisis"], ...(permisos.admin ? [["usuarios", "Usuarios"]] : []), ["guia", "Guía"]];
+  const tabs = [["tablero", "Tablero"], ["ordenes", "Órdenes"], ["equipos", "Equipos"], ["atencion", "Registrar"], ["jornadas", "Jornadas"], ["aires", "Equipos instalados"], ["diario", "Diario"], ["analisis", "Análisis"], ...(permisos.admin ? [["usuarios", "Usuarios"], ["areas", "Áreas"]] : []), ["guia", "Guía"]];
 
   if (!supabase) return <PantallaMensaje titulo="Falta configurar" texto="Abre src/App.jsx y pega el Project URL y la anon key del proyecto de Supabase en las dos líneas marcadas al inicio del archivo." />;
   if (!autListo) return <PantallaMensaje titulo="TPM FMO" texto="Iniciando…" />;
@@ -966,15 +1042,27 @@ export default function TPMFMO() {
       {cuentaOpen && <MiCuenta email={usuario.email} rol={rolLabel} onCerrar={() => setCuentaOpen(false)} />}
 
       <main style={{ maxWidth: 900, margin: "0 auto", padding: "20px 16px 60px" }}>
-        {tab === "tablero" && <Tablero equipos={equiposActivos} atenciones={atenciones} lecturas={lecturas} observaciones={observaciones} alertasPrev={alertasPrev} alertasTemp={alertasTemp} irA={setTab} onIrEquipo={irAEquipo} onEjemplo={cargarEjemplo} onReal={cargarReal} />}
-        {tab === "ordenes" && <Ordenes equipos={equiposActivos} ordenes={ordenes} onCrear={crearOrden} onActualizar={actualizarOrden} onEliminar={eliminarOrden} puede={permisos.ordenes} />}
-        {tab === "equipos" && <Equipos equipos={equipos} atenciones={atenciones} lecturas={lecturas} observaciones={observaciones} foco={focoEquipo} onAgregar={agregarEquipo} onEliminar={eliminarEquipo} onEditar={editarEquipo} onRegistrar={irARegistrar} onAgregarObs={agregarObservacion} onResolverObs={resolverObservacion} onEliminarObs={eliminarObservacion} onEliminarAtencion={eliminarAtencion} onEditarAtencion={pedirEditarAtencion} onReemplazar={reemplazarEquipo} puede={permisos.equipos} />}
-        {tab === "atencion" && <Registrar equipos={equipos} onAtencion={registrarAtencion} onLectura={registrarLectura} preseleccion={preseleccion} onObservacion={agregarObservacion} editar={editAtencion} onActualizar={actualizarAtencion} onCancelEdit={() => setEditAtencion(null)} />}
-        {tab === "jornadas" && <Jornadas equipos={equipos} jornadas={jornadas} onRegistrar={registrarJornada} onEliminar={eliminarJornada} onActualizar={actualizarJornada} />}
-        {tab === "aires" && <AiresMontados aires={aires} onRegistrar={registrarAire} onEliminar={eliminarAire} onAlPlan={aireAlPlan} onActualizar={actualizarAire} />}
-        {tab === "diario" && <Diario equipos={equipos} atenciones={atenciones} lecturas={lecturas} jornadas={jornadas} aires={aires} />}
-        {tab === "analisis" && <Analisis equipos={equipos} equiposActivos={equiposActivos} atenciones={atenciones} lecturas={lecturas} jornadas={jornadas} onEliminar={eliminarAtencion} onEditar={pedirEditarAtencion} amef={amef} onAmef={guardarAmef} />}
+        {hayAreas && tab !== "areas" && tab !== "usuarios" && (
+          <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 16, background: T.panel, border: `1.5px solid ${T.line}`, borderRadius: 10, padding: "10px 14px" }}>
+            <span style={{ fontFamily: display, fontWeight: 700, fontSize: 12, textTransform: "uppercase", letterSpacing: "0.05em", color: T.inkSoft }}>Área</span>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              {areas.map((a) => (
+                <button key={a.id} onClick={() => cambiarArea(a.id)} style={{ fontFamily: display, fontWeight: 700, fontSize: 13, textTransform: "uppercase", letterSpacing: "0.03em", padding: "7px 14px", borderRadius: 8, border: `1.5px solid ${a.id === areaActiva ? T.orange : T.line}`, background: a.id === areaActiva ? T.orange : "transparent", color: a.id === areaActiva ? "#141414" : T.inkSoft, cursor: "pointer" }}>{a.nombre}</button>
+              ))}
+            </div>
+            {permisos.admin && <button onClick={() => setTab("areas")} style={{ marginLeft: "auto", ...btnGhost(T.inkSoft) }}>Configurar áreas</button>}
+          </div>
+        )}
+        {tab === "tablero" && <Tablero equipos={equiposActivos} atenciones={atencionesF} lecturas={lecturasF} observaciones={observacionesF} alertasPrev={alertasPrev} alertasTemp={alertasTemp} irA={setTab} onIrEquipo={irAEquipo} onEjemplo={cargarEjemplo} onReal={cargarReal} />}
+        {tab === "ordenes" && <Ordenes equipos={equiposActivos} ordenes={ordenesF} onCrear={crearOrden} onActualizar={actualizarOrden} onEliminar={eliminarOrden} puede={permisos.ordenes} />}
+        {tab === "equipos" && <Equipos equipos={equiposF} atenciones={atencionesF} lecturas={lecturasF} observaciones={observacionesF} foco={focoEquipo} onAgregar={agregarEquipo} onEliminar={eliminarEquipo} onEditar={editarEquipo} onRegistrar={irARegistrar} onAgregarObs={agregarObservacion} onResolverObs={resolverObservacion} onEliminarObs={eliminarObservacion} onEliminarAtencion={eliminarAtencion} onEditarAtencion={pedirEditarAtencion} onReemplazar={reemplazarEquipo} puede={permisos.equipos} />}
+        {tab === "atencion" && <Registrar equipos={equiposF} onAtencion={registrarAtencion} onLectura={registrarLectura} preseleccion={preseleccion} onObservacion={agregarObservacion} editar={editAtencion} onActualizar={actualizarAtencion} onCancelEdit={() => setEditAtencion(null)} />}
+        {tab === "jornadas" && <Jornadas equipos={equiposF} jornadas={jornadasF} onRegistrar={registrarJornada} onEliminar={eliminarJornada} onActualizar={actualizarJornada} />}
+        {tab === "aires" && <AiresMontados aires={airesF} onRegistrar={registrarAire} onEliminar={eliminarAire} onAlPlan={aireAlPlan} onActualizar={actualizarAire} />}
+        {tab === "diario" && <Diario equipos={equiposF} atenciones={atencionesF} lecturas={lecturasF} jornadas={jornadasF} aires={airesF} />}
+        {tab === "analisis" && <Analisis equipos={equiposF} equiposActivos={equiposActivos} atenciones={atencionesF} lecturas={lecturasF} jornadas={jornadasF} onEliminar={eliminarAtencion} onEditar={pedirEditarAtencion} amef={amef} onAmef={guardarAmef} />}
         {tab === "usuarios" && permisos.admin && <Usuarios miembros={miembros} invitaciones={invitaciones} yoId={usuario.id} onRol={cambiarRolMiembro} onQuitar={quitarMiembro} onInvitar={invitarUsuario} onCancelar={cancelarInvitacion} onRenombrar={renombrarMiembro} />}
+        {tab === "areas" && permisos.admin && <Areas areas={areas} activa={areaActiva} onCrear={crearArea} onActualizar={actualizarArea} onEliminar={eliminarArea} onSeleccionar={cambiarArea} />}
         {tab === "guia" && <Guia onVaciar={vaciarTodo} onReal={cargarReal} />}
       </main>
     </div>
@@ -4055,6 +4143,73 @@ function NuevaClave({ tema = "auto", onListo }) {
           )}
         </div>
       </div>
+    </div>
+  );
+}
+
+function Areas({ areas = [], activa, onCrear, onActualizar, onEliminar, onSeleccionar }) {
+  const vacio = { nombre: "", termino: "Equipo", mide: "", unidad: "", objMin: "", objMax: "", usaRefrigerante: false, usaInstalados: false, usaInventario: false };
+  const [modo, setModo] = useState(null); /* null | "new" | id */
+  const [f, setF] = useState(vacio);
+  const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
+  const abrirNueva = () => { setF(vacio); setModo("new"); };
+  const abrirEditar = (a) => { setF({ nombre: a.nombre || "", termino: a.termino || "Equipo", mide: a.mide || "", unidad: a.unidad || "", objMin: a.objMin || "", objMax: a.objMax || "", usaRefrigerante: !!a.usaRefrigerante, usaInstalados: !!a.usaInstalados, usaInventario: !!a.usaInventario }); setModo(a.id); };
+  const guardar = () => { if (!f.nombre.trim()) return; if (modo === "new") onCrear(f); else onActualizar(modo, f); setModo(null); };
+  const chk = (k, label) => (
+    <label style={{ display: "flex", alignItems: "center", gap: 9, cursor: "pointer", fontSize: 13.5, color: T.ink }}>
+      <input type="checkbox" checked={!!f[k]} onChange={(e) => set(k, e.target.checked)} style={{ width: 18, height: 18, accentColor: T.orange }} />
+      {label}
+    </label>
+  );
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+      <div>
+        <h2 style={h2Style}>Áreas</h2>
+        <p style={{ fontSize: 13, color: T.inkSoft, margin: "0 0 4px", maxWidth: "72ch", lineHeight: 1.5 }}>Cada área define a qué le haces mantenimiento. La app adapta los módulos y lleva su análisis por separado.</p>
+      </div>
+
+      <section style={{ background: T.panel, border: `1.5px solid ${T.line}`, borderRadius: 12, overflow: "hidden" }}>
+        <div style={{ display: "flex", alignItems: "center", padding: "12px 16px", borderBottom: `1px solid ${T.line}` }}>
+          <span style={{ fontFamily: display, fontWeight: 700, fontSize: 16, textTransform: "uppercase", letterSpacing: "0.03em" }}>Tus áreas</span>
+          <button onClick={abrirNueva} style={{ marginLeft: "auto", ...btn(T.orange, true) }}>+ Nueva área</button>
+        </div>
+        {areas.length === 0 && <div style={{ padding: 16, fontSize: 13, color: T.inkSoft }}>Aún no hay áreas. Crea la primera con "+ Nueva área".</div>}
+        {areas.map((a) => (
+          <div key={a.id} style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 16px", borderBottom: `1px solid ${T.soft2}`, flexWrap: "wrap" }}>
+            <div style={{ flex: 1, minWidth: 180 }}>
+              <div style={{ fontWeight: 600, fontSize: 14, display: "flex", alignItems: "center", gap: 8 }}>{a.nombre}{a.id === activa && <span style={{ fontFamily: display, fontWeight: 700, fontSize: 10.5, textTransform: "uppercase", padding: "2px 8px", borderRadius: 5, background: "rgba(242,183,5,0.16)", color: T.orange }}>Activa</span>}</div>
+              <div style={{ fontFamily: mono, fontSize: 12, color: T.inkSoft, marginTop: 2 }}>{a.termino}{a.mide ? ` · mide ${a.mide}${a.unidad ? " (" + a.unidad + ")" : ""}` : " · sin medición"}{a.usaRefrigerante ? " · refrigerante" : ""}{a.usaInventario ? " · inventario" : ""}</div>
+            </div>
+            {a.id !== activa && <button onClick={() => onSeleccionar(a.id)} style={btnGhost(T.frio)}>Usar</button>}
+            <button onClick={() => abrirEditar(a)} style={btnGhost(T.steel)}>Editar</button>
+            <button onClick={() => onEliminar(a.id)} style={btnGhost(T.danger)}>Eliminar</button>
+          </div>
+        ))}
+      </section>
+
+      {modo && (
+        <section style={{ background: T.panel, border: `1.5px solid ${T.line}`, borderTop: `3px solid ${T.orange}`, borderRadius: 12, padding: 16 }}>
+          <strong style={{ fontFamily: display, fontSize: 16, textTransform: "uppercase", letterSpacing: "0.03em" }}>{modo === "new" ? "Nueva área" : "Editar área"}</strong>
+          <p style={{ fontSize: 12.5, color: T.inkSoft, margin: "4px 0 12px" }}>Define cómo trabaja esta área. La app adapta los módulos a esto.</p>
+          <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+            <Field label="Nombre del área" ancho={220}><input value={f.nombre} onChange={(e) => set("nombre", e.target.value)} placeholder="Refrigeración" style={inputStyle} /></Field>
+            <Field label="¿Cómo llamas a cada equipo?" ancho={200}><input value={f.termino} onChange={(e) => set("termino", e.target.value)} placeholder="Equipo" style={inputStyle} /></Field>
+            <Field label="¿Qué mide?" ancho={170}><input value={f.mide} onChange={(e) => set("mide", e.target.value)} placeholder="Temperatura" style={inputStyle} /></Field>
+            <Field label="Unidad" ancho={110}><input value={f.unidad} onChange={(e) => set("unidad", e.target.value)} placeholder="°C" style={inputStyle} /></Field>
+            <Field label="Rango mín." ancho={110}><input value={f.objMin} onChange={(e) => set("objMin", e.target.value)} placeholder="2" style={inputStyle} /></Field>
+            <Field label="Rango máx." ancho={110}><input value={f.objMax} onChange={(e) => set("objMax", e.target.value)} placeholder="8" style={inputStyle} /></Field>
+          </div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 10, margin: "14px 0" }}>
+            {chk("usaRefrigerante", "Lleva control de refrigerante")}
+            {chk("usaInstalados", "Usa módulo de equipos instalados")}
+            {chk("usaInventario", "Usa inventario de recursos (stock)")}
+          </div>
+          <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
+            <button onClick={() => setModo(null)} style={btnGhost(T.inkSoft)}>Cancelar</button>
+            <button onClick={guardar} style={btn(T.orange)}>Guardar área</button>
+          </div>
+        </section>
+      )}
     </div>
   );
 }
