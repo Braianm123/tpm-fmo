@@ -4015,7 +4015,7 @@ function NuevaClave({ tema = "auto", onListo }) {
     setError(null); setCargando(true);
     const { error: e } = await supabase.auth.updateUser({ password: nueva });
     setCargando(false);
-    if (e) { setError("No se pudo actualizar la contraseña. El enlace pudo haber caducado; pide uno nuevo."); return; }
+    if (e) { setError((e.message || "No se pudo actualizar la contraseña") + (e.status ? " (" + e.status + ")" : "")); return; }
     setOk(true);
   };
   return (
