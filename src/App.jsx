@@ -3892,6 +3892,19 @@ function Usuarios({ miembros = [], invitaciones = [], yoId, onRol, onQuitar, onI
   );
 }
 
+function OjoClave({ ver, onToggle }) {
+  return (
+    <button type="button" onClick={onToggle} aria-label={ver ? "Ocultar contraseña" : "Mostrar contraseña"} title={ver ? "Ocultar" : "Mostrar"}
+      style={{ position: "absolute", top: 0, right: 0, height: "100%", width: 42, display: "flex", alignItems: "center", justifyContent: "center", background: "none", border: "none", cursor: "pointer", color: T.inkSoft, padding: 0 }}>
+      {ver ? (
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" /><line x1="1" y1="1" x2="23" y2="23" /></svg>
+      ) : (
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" /><circle cx="12" cy="12" r="3" /></svg>
+      )}
+    </button>
+  );
+}
+
 function MiCuenta({ email, rol, onGuardar, onCerrar }) {
   const [nueva, setNueva] = useState("");
   const [nueva2, setNueva2] = useState("");
@@ -3906,44 +3919,82 @@ function MiCuenta({ email, rol, onGuardar, onCerrar }) {
     await onGuardar(nueva);
     setCargando(false);
   };
-  const campo = { ...inputStyle };
+  const inicial = ((email || "?").split("@")[0].slice(0, 2) || "?").toUpperCase();
+  const btnMini = { fontFamily: display, fontWeight: 700, fontSize: 12.5, letterSpacing: "0.03em", textTransform: "uppercase", borderRadius: 6, padding: "6px 13px", cursor: "pointer" };
+  const lbl = { fontFamily: display, fontWeight: 700, fontSize: 12, textTransform: "uppercase", letterSpacing: "0.04em", color: T.ink, margin: "0 0 6px" };
+  const largo = nueva.length >= 6;
+  const numsim = /[0-9]|[^A-Za-z0-9]/.test(nueva);
+  let score = 0;
+  if (nueva) { if (largo) score++; if (numsim) score++; if (nueva.length >= 10) score++; if (/[a-z]/.test(nueva) && /[A-Z]/.test(nueva)) score++; }
+  const sColor = score >= 4 ? T.ok : score === 3 ? "#7FB800" : score === 2 ? T.warn : T.danger;
+  const iconoCheck = (ok) => (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke={ok ? T.ok : T.steel} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12" /></svg>
+  );
+  const iconoLlave = (
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="7.5" cy="15.5" r="4.5" /><path d="M10.7 12.3 21 2m-4 1 3 3-3 3-3-3" /></svg>
+  );
+  const iconoCandado = (
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" /></svg>
+  );
+  const campoPass = (ph, icono, value, setter, conEnter) => (
+    <div style={{ position: "relative" }}>
+      <span style={{ position: "absolute", left: 12, top: "50%", transform: "translateY(-50%)", color: T.inkSoft, display: "flex", pointerEvents: "none" }}>{icono}</span>
+      <input style={{ ...inputStyle, paddingLeft: 38, paddingRight: 44 }} type={ver ? "text" : "password"} placeholder={ph} autoComplete="new-password" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={value} onChange={(e) => setter(e.target.value)} onKeyDown={conEnter ? (e) => e.key === "Enter" && guardar() : undefined} />
+      <OjoClave ver={ver} onToggle={() => setVer((v) => !v)} />
+    </div>
+  );
   return (
     <div style={{ position: "fixed", inset: 0, zIndex: 95, background: "rgba(13,13,13,0.55)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }} onClick={onCerrar}>
-      <div style={{ background: T.panel, borderRadius: 12, width: "100%", maxWidth: 380, borderTop: `6px solid ${T.orange}`, overflow: "hidden", boxShadow: "0 10px 40px rgba(0,0,0,0.35)" }} onClick={(e) => e.stopPropagation()}>
-        <div style={{ display: "flex", alignItems: "center", padding: "16px 18px 12px" }}>
-          <span style={{ fontFamily: display, fontWeight: 700, fontSize: 21, textTransform: "uppercase", letterSpacing: "0.02em" }}>Mi cuenta</span>
-          <button onClick={onCerrar} aria-label="Cerrar" style={{ marginLeft: "auto", background: "none", border: "none", color: T.inkSoft, fontSize: 24, cursor: "pointer", lineHeight: 1 }}>×</button>
-        </div>
-        <div style={{ padding: "0 18px 4px" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, padding: "8px 0", borderBottom: `1px solid ${T.soft2}` }}>
-            <span style={{ fontSize: 12.5, color: T.inkSoft, fontFamily: mono }}>Correo</span>
-            <span style={{ fontSize: 13.5, fontWeight: 600, wordBreak: "break-all", textAlign: "right" }}>{email}</span>
+      <div style={{ background: T.panel, borderRadius: 12, width: "100%", maxWidth: 400, borderTop: `5px solid ${T.orange}`, overflow: "hidden", boxShadow: "0 10px 40px rgba(0,0,0,0.35)" }} onClick={(e) => e.stopPropagation()}>
+        <div style={{ display: "flex", alignItems: "flex-start", gap: 13, padding: "18px 18px 16px" }}>
+          <div style={{ width: 46, height: 46, borderRadius: "50%", background: T.ink, color: T.orange, display: "flex", alignItems: "center", justifyContent: "center", fontFamily: display, fontWeight: 700, fontSize: 17, flexShrink: 0 }}>{inicial}</div>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontWeight: 600, fontSize: 14, wordBreak: "break-all", lineHeight: 1.3 }}>{email}</div>
+            {rol && (
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 5, marginTop: 5, fontFamily: display, fontWeight: 700, fontSize: 11.5, textTransform: "uppercase", letterSpacing: "0.03em", padding: "3px 10px", borderRadius: 6, border: `1.5px solid ${T.orange}`, color: T.orange }}>
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /></svg>
+                {rol}
+              </span>
+            )}
           </div>
-          {rol && (
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 0" }}>
-              <span style={{ fontSize: 12.5, color: T.inkSoft, fontFamily: mono }}>Rol</span>
-              <span style={{ fontFamily: display, fontWeight: 700, fontSize: 12.5, textTransform: "uppercase", padding: "3px 10px", borderRadius: 6, border: `1.5px solid ${T.orange}`, color: T.orange }}>{rol}</span>
-            </div>
+          <button onClick={onCerrar} aria-label="Cerrar" style={{ background: "none", border: "none", color: T.inkSoft, fontSize: 22, cursor: "pointer", lineHeight: 1, flexShrink: 0 }}>×</button>
+        </div>
+
+        <div style={{ height: 1, background: T.soft2, margin: "0 18px" }} />
+
+        <div style={{ padding: "16px 18px 4px" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 7, marginBottom: 4 }}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke={T.frio} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" /></svg>
+            <span style={{ fontFamily: display, fontWeight: 700, fontSize: 15, textTransform: "uppercase", letterSpacing: "0.03em" }}>Cambiar contraseña</span>
+          </div>
+          <div style={{ display: "flex", alignItems: "center", gap: 5, margin: "0 0 14px" }}>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke={T.inkSoft} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" /><line x1="12" y1="16" x2="12" y2="12" /><line x1="12" y1="8" x2="12.01" y2="8" /></svg>
+            <span style={{ fontSize: 12, color: T.inkSoft }}>Mínimo 6 caracteres. Solo cambia tu propia contraseña.</span>
+          </div>
+
+          <p style={lbl}>Nueva contraseña</p>
+          {campoPass("Introduce tu nueva contraseña", iconoLlave, nueva, setNueva, false)}
+          {nueva && (
+            <>
+              <div style={{ display: "flex", gap: 6, margin: "8px 0 8px" }}>
+                {[0, 1, 2, 3].map((i) => <div key={i} style={{ flex: 1, height: 5, borderRadius: 3, background: i < score ? sColor : T.soft2 }} />)}
+              </div>
+              <div style={{ display: "flex", gap: 16, flexWrap: "wrap", marginBottom: 12 }}>
+                <span style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 12.5, color: largo ? T.ok : T.inkSoft }}>{iconoCheck(largo)} Mínimo 6 caracteres</span>
+                <span style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 12.5, color: numsim ? T.ok : T.inkSoft }}>{iconoCheck(numsim)} Número o símbolo</span>
+              </div>
+            </>
           )}
-        </div>
-        <div style={{ padding: "4px 18px 18px" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 8, margin: "10px 0 10px", paddingTop: 10, borderTop: `1px solid ${T.soft2}` }}>
-            <span style={{ fontFamily: display, fontWeight: 700, fontSize: 14, textTransform: "uppercase", letterSpacing: "0.03em" }}>Cambiar contraseña</span>
-            <button type="button" onClick={() => setVer((v) => !v)} style={{ marginLeft: "auto", background: "none", border: "none", color: T.frio, fontFamily: body, fontSize: 12, cursor: "pointer", textDecoration: "underline", padding: 0 }}>{ver ? "Ocultar" : "Mostrar"}</button>
-          </div>
-          <div style={{ marginBottom: 10 }}>
-            <Field label="Nueva contraseña">
-              <input style={campo} type={ver ? "text" : "password"} autoComplete="new-password" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={nueva} onChange={(e) => setNueva(e.target.value)} />
-            </Field>
-          </div>
-          <Field label="Confirmar nueva contraseña">
-            <input style={campo} type={ver ? "text" : "password"} autoComplete="new-password" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={nueva2} onChange={(e) => setNueva2(e.target.value)} onKeyDown={(e) => e.key === "Enter" && guardar()} />
-          </Field>
+          {!nueva && <div style={{ height: 12 }} />}
+
+          <p style={lbl}>Confirmar nueva contraseña</p>
+          {campoPass("Confirma tu nueva contraseña", iconoCandado, nueva2, setNueva2, true)}
           {err && <p style={{ color: T.danger, fontSize: 13, margin: "10px 0 0" }}>{err}</p>}
-          <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", marginTop: 16 }}>
-            <button style={btnGhost(T.inkSoft)} onClick={onCerrar}>Cerrar</button>
-            <button style={{ ...btn(T.orange), opacity: cargando ? 0.6 : 1 }} disabled={cargando} onClick={guardar}>{cargando ? "Guardando…" : "Guardar cambios"}</button>
-          </div>
+        </div>
+
+        <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", padding: "14px 18px 16px", marginTop: 8, borderTop: `1px solid ${T.soft2}`, background: T.soft }}>
+          <button style={{ ...btnMini, background: T.panel, color: T.inkSoft, border: `1.5px solid ${T.line}` }} onClick={onCerrar}>Cerrar</button>
+          <button style={{ ...btnMini, background: T.orange, color: "#141414", border: "none", opacity: cargando ? 0.6 : 1 }} disabled={cargando} onClick={guardar}>{cargando ? "Guardando…" : "Guardar cambios"}</button>
         </div>
       </div>
     </div>
@@ -3987,14 +4038,17 @@ function NuevaClave({ tema = "auto", onListo }) {
             </>
           ) : (
             <>
-              <div style={{ display: "flex", justifyContent: "flex-end" }}>
-                <button type="button" onClick={() => setVer((v) => !v)} style={{ background: "none", border: "none", color: T.frio, fontFamily: body, fontSize: 12, cursor: "pointer", textDecoration: "underline", padding: 0 }}>{ver ? "Ocultar" : "Mostrar"}</button>
-              </div>
               <Field label="Nueva contraseña">
-                <input style={inputStyle} type={ver ? "text" : "password"} autoComplete="new-password" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={nueva} onChange={(e) => setNueva(e.target.value)} />
+                <div style={{ position: "relative" }}>
+                  <input style={{ ...inputStyle, paddingRight: 44 }} type={ver ? "text" : "password"} autoComplete="new-password" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={nueva} onChange={(e) => setNueva(e.target.value)} />
+                  <OjoClave ver={ver} onToggle={() => setVer((v) => !v)} />
+                </div>
               </Field>
               <Field label="Confirmar nueva contraseña">
-                <input style={inputStyle} type={ver ? "text" : "password"} autoComplete="new-password" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={nueva2} onChange={(e) => setNueva2(e.target.value)} onKeyDown={(e) => e.key === "Enter" && guardar()} />
+                <div style={{ position: "relative" }}>
+                  <input style={{ ...inputStyle, paddingRight: 44 }} type={ver ? "text" : "password"} autoComplete="new-password" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={nueva2} onChange={(e) => setNueva2(e.target.value)} onKeyDown={(e) => e.key === "Enter" && guardar()} />
+                  <OjoClave ver={ver} onToggle={() => setVer((v) => !v)} />
+                </div>
               </Field>
               {error && <p style={{ color: T.danger, fontSize: 13, margin: 0 }}>{error}</p>}
               <button style={{ ...btn(T.orange), opacity: cargando ? 0.6 : 1 }} disabled={cargando} onClick={guardar}>{cargando ? "Guardando…" : "Guardar contraseña"}</button>
