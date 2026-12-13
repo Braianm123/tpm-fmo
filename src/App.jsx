@@ -239,6 +239,36 @@ const inputStyle = { padding: "9px 10px", border: `1.5px solid ${T.line}`, borde
 const btn = (bg, small) => ({ padding: small ? "6px 12px" : "10px 18px", background: bg, color: bg === T.orange || bg === T.warn ? "#141414" : "#fff", border: "none", borderRadius: 6, fontFamily: display, fontWeight: 600, fontSize: small ? 14 : 17, letterSpacing: "0.04em", textTransform: "uppercase", cursor: "pointer" });
 const btnGhost = (color) => ({ padding: "6px 12px", background: "transparent", color, border: `1.5px solid ${color}`, borderRadius: 6, fontFamily: display, fontWeight: 600, fontSize: 14, letterSpacing: "0.04em", textTransform: "uppercase", cursor: "pointer" });
 const h2Style = { fontFamily: display, fontSize: 22, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.04em", margin: "0 0 10px", borderBottom: `3px solid ${T.orange}`, display: "inline-block", paddingBottom: 2 };
+
+/* Requisitos de contraseña (deben coincidir con la política de Supabase) */
+const REQS_CLAVE = [
+  { k: "largo", t: "Mínimo 6 caracteres", test: (p) => p.length >= 6 },
+  { k: "min", t: "Una minúscula", test: (p) => /[a-z]/.test(p) },
+  { k: "may", t: "Una mayúscula", test: (p) => /[A-Z]/.test(p) },
+  { k: "num", t: "Un número", test: (p) => /[0-9]/.test(p) },
+  { k: "sim", t: "Un símbolo", test: (p) => /[^A-Za-z0-9]/.test(p) },
+];
+const claveValida = (p) => REQS_CLAVE.every((r) => r.test(p || ""));
+const MSG_CLAVE = "La contraseña debe tener mínimo 6 caracteres e incluir minúscula, mayúscula, número y símbolo.";
+function RequisitosClave({ clave = "" }) {
+  const score = clave ? REQS_CLAVE.filter((r) => r.test(clave)).length : 0;
+  const sColor = score >= 5 ? T.ok : score >= 4 ? "#7FB800" : score >= 2 ? T.warn : T.danger;
+  return (
+    <div style={{ margin: "8px 0 2px" }}>
+      <div style={{ display: "flex", gap: 6, marginBottom: 8 }}>
+        {[0, 1, 2, 3, 4].map((i) => <div key={i} style={{ flex: 1, height: 5, borderRadius: 3, background: i < score ? sColor : T.soft2 }} />)}
+      </div>
+      <div style={{ display: "flex", gap: "5px 16px", flexWrap: "wrap" }}>
+        {REQS_CLAVE.map((r) => { const ok = r.test(clave); return (
+          <span key={r.k} style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 12, color: ok ? T.ok : T.inkSoft }}>
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke={ok ? T.ok : T.steel} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12" /></svg>
+            {r.t}
+          </span>
+        ); })}
+      </div>
+    </div>
+  );
+}
 const Dato = ({ etiqueta, valor, color }) => (
   <div>
     <div style={{ fontSize: 10, textTransform: "uppercase", letterSpacing: "0.06em", color: T.inkSoft, fontFamily: body }}>{etiqueta}</div>
@@ -986,13 +1016,14 @@ function Login() {
   const registrar = async () => {
     const em = correo.trim().toLowerCase();
     if (!em || !clave || !clave2) { setError("Completa todos los campos."); return; }
-    if (clave.length < 6) { setError("La contraseña debe tener al menos 6 caracteres."); return; }
+    if (!claveValida(clave)) { setError(MSG_CLAVE); return; }
     if (clave !== clave2) { setError("Las contraseñas no coinciden."); return; }
     setError(null); setOk(null); setCargando(true);
     const { data, error: e } = await supabase.auth.signUp({ email: em, password: clave });
     setCargando(false);
     if (e) {
       if (/already registered|already exists/i.test(e.message || "")) setError("Ese correo ya tiene una cuenta. Inicia sesión.");
+      else if (/should contain|password/i.test(e.message || "")) setError(MSG_CLAVE);
       else setError("No se pudo crear la cuenta. Verifica que el administrador te haya invitado con este correo e inténtalo de nuevo.");
       return;
     }
@@ -1064,6 +1095,7 @@ function Login() {
             </div>
           </Field>
           )}
+          {crear && clave && <RequisitosClave clave={clave} />}
           {crear && (
             <Field label="Confirmar contraseña">
               <input style={inputStyle} type={verClave ? "text" : "password"} autoComplete="new-password" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={clave2} onChange={(e) => setClave2(e.target.value)} onKeyDown={(e) => e.key === "Enter" && enviar()} />
@@ -3913,7 +3945,7 @@ function MiCuenta({ email, rol, onGuardar, onCerrar }) {
   const [cargando, setCargando] = useState(false);
   const guardar = async () => {
     if (!nueva || !nueva2) { setErr("Escribe la nueva contraseña dos veces."); return; }
-    if (nueva.length < 6) { setErr("La contraseña debe tener al menos 6 caracteres."); return; }
+    if (!claveValida(nueva)) { setErr(MSG_CLAVE); return; }
     if (nueva !== nueva2) { setErr("Las contraseñas no coinciden."); return; }
     setErr(null); setCargando(true);
     await onGuardar(nueva);
@@ -3922,14 +3954,6 @@ function MiCuenta({ email, rol, onGuardar, onCerrar }) {
   const inicial = ((email || "?").split("@")[0].slice(0, 2) || "?").toUpperCase();
   const btnMini = { fontFamily: display, fontWeight: 700, fontSize: 12.5, letterSpacing: "0.03em", textTransform: "uppercase", borderRadius: 6, padding: "6px 13px", cursor: "pointer" };
   const lbl = { fontFamily: display, fontWeight: 700, fontSize: 12, textTransform: "uppercase", letterSpacing: "0.04em", color: T.ink, margin: "0 0 6px" };
-  const largo = nueva.length >= 6;
-  const numsim = /[0-9]|[^A-Za-z0-9]/.test(nueva);
-  let score = 0;
-  if (nueva) { if (largo) score++; if (numsim) score++; if (nueva.length >= 10) score++; if (/[a-z]/.test(nueva) && /[A-Z]/.test(nueva)) score++; }
-  const sColor = score >= 4 ? T.ok : score === 3 ? "#7FB800" : score === 2 ? T.warn : T.danger;
-  const iconoCheck = (ok) => (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke={ok ? T.ok : T.steel} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12" /></svg>
-  );
   const iconoLlave = (
     <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="7.5" cy="15.5" r="4.5" /><path d="M10.7 12.3 21 2m-4 1 3 3-3 3-3-3" /></svg>
   );
@@ -3969,23 +3993,13 @@ function MiCuenta({ email, rol, onGuardar, onCerrar }) {
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 5, margin: "0 0 14px" }}>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke={T.inkSoft} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" /><line x1="12" y1="16" x2="12" y2="12" /><line x1="12" y1="8" x2="12.01" y2="8" /></svg>
-            <span style={{ fontSize: 12, color: T.inkSoft }}>Mínimo 6 caracteres. Solo cambia tu propia contraseña.</span>
+            <span style={{ fontSize: 12, color: T.inkSoft }}>Debe cumplir los requisitos de abajo. Solo cambia tu propia contraseña.</span>
           </div>
 
           <p style={lbl}>Nueva contraseña</p>
           {campoPass("Introduce tu nueva contraseña", iconoLlave, nueva, setNueva, false)}
-          {nueva && (
-            <>
-              <div style={{ display: "flex", gap: 6, margin: "8px 0 8px" }}>
-                {[0, 1, 2, 3].map((i) => <div key={i} style={{ flex: 1, height: 5, borderRadius: 3, background: i < score ? sColor : T.soft2 }} />)}
-              </div>
-              <div style={{ display: "flex", gap: 16, flexWrap: "wrap", marginBottom: 12 }}>
-                <span style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 12.5, color: largo ? T.ok : T.inkSoft }}>{iconoCheck(largo)} Mínimo 6 caracteres</span>
-                <span style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 12.5, color: numsim ? T.ok : T.inkSoft }}>{iconoCheck(numsim)} Número o símbolo</span>
-              </div>
-            </>
-          )}
-          {!nueva && <div style={{ height: 12 }} />}
+          {nueva ? <RequisitosClave clave={nueva} /> : <div style={{ height: 8 }} />}
+          <div style={{ height: 12 }} />
 
           <p style={lbl}>Confirmar nueva contraseña</p>
           {campoPass("Confirma tu nueva contraseña", iconoCandado, nueva2, setNueva2, true)}
@@ -4010,12 +4024,12 @@ function NuevaClave({ tema = "auto", onListo }) {
   const [cargando, setCargando] = useState(false);
   const guardar = async () => {
     if (!nueva || !nueva2) { setError("Escribe la nueva contraseña dos veces."); return; }
-    if (nueva.length < 6) { setError("La contraseña debe tener al menos 6 caracteres."); return; }
+    if (!claveValida(nueva)) { setError(MSG_CLAVE); return; }
     if (nueva !== nueva2) { setError("Las contraseñas no coinciden."); return; }
     setError(null); setCargando(true);
     const { error: e } = await supabase.auth.updateUser({ password: nueva });
     setCargando(false);
-    if (e) { setError((e.message || "No se pudo actualizar la contraseña") + (e.status ? " (" + e.status + ")" : "")); return; }
+    if (e) { setError(/should contain|password/i.test(e.message || "") ? MSG_CLAVE : "No se pudo actualizar la contraseña. El enlace pudo haber caducado; pide uno nuevo."); return; }
     setOk(true);
   };
   return (
@@ -4044,6 +4058,7 @@ function NuevaClave({ tema = "auto", onListo }) {
                   <OjoClave ver={ver} onToggle={() => setVer((v) => !v)} />
                 </div>
               </Field>
+              {nueva && <RequisitosClave clave={nueva} />}
               <Field label="Confirmar nueva contraseña">
                 <div style={{ position: "relative" }}>
                   <input style={{ ...inputStyle, paddingRight: 44 }} type={ver ? "text" : "password"} autoComplete="new-password" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={nueva2} onChange={(e) => setNueva2(e.target.value)} onKeyDown={(e) => e.key === "Enter" && guardar()} />
