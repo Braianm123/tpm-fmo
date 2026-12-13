@@ -14,7 +14,7 @@ import { createClient } from "@supabase/supabase-js";
 
 const T = {
   bg: "var(--c-bg,#F2F2F0)", panel: "var(--c-panel,#FFFFFF)", ink: "var(--c-ink,#141414)", inkSoft: "var(--c-inkSoft,#5C5C58)",
-  line: "var(--c-line,#DAD9D4)", steel: "var(--c-steel,#4A4A46)", frio: "var(--c-frio,#B98600)", orange: "var(--c-orange,#F2B705)",
+  line: "var(--c-line,#DAD9D4)", steel: "var(--c-steel,#4A4A46)", frio: "var(--c-frio,#B98600)", orange: "var(--c-orange,#2563EB)",
   ok: "var(--c-ok,#2E8B57)", warn: "var(--c-warn,#D9A404)", danger: "var(--c-danger,#C1272D)",
 };
 const display = "'Barlow Condensed', 'Arial Narrow', sans-serif";
@@ -257,7 +257,7 @@ const Field = ({ label, ayuda, children, ancho }) => (
 );
 
 const inputStyle = { padding: "9px 10px", border: `1.5px solid ${T.line}`, borderRadius: 6, fontFamily: mono, fontSize: 14, color: T.ink, background: "var(--c-inpbg,#FAFBFC)", outline: "none", width: "100%", boxSizing: "border-box" };
-const btn = (bg, small) => ({ padding: small ? "6px 12px" : "10px 18px", background: bg, color: bg === T.orange || bg === T.warn ? "#141414" : "#fff", border: "none", borderRadius: 6, fontFamily: display, fontWeight: 600, fontSize: small ? 14 : 17, letterSpacing: "0.04em", textTransform: "uppercase", cursor: "pointer" });
+const btn = (bg, small) => ({ padding: small ? "6px 12px" : "10px 18px", background: bg, color: bg === T.warn ? "#141414" : "#fff", border: "none", borderRadius: 6, fontFamily: display, fontWeight: 600, fontSize: small ? 14 : 17, letterSpacing: "0.04em", textTransform: "uppercase", cursor: "pointer" });
 const btnGhost = (color) => ({ padding: "6px 12px", background: "transparent", color, border: `1.5px solid ${color}`, borderRadius: 6, fontFamily: display, fontWeight: 600, fontSize: 14, letterSpacing: "0.04em", textTransform: "uppercase", cursor: "pointer" });
 const h2Style = { fontFamily: display, fontSize: 22, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.04em", margin: "0 0 10px", borderBottom: `3px solid ${T.orange}`, display: "inline-block", paddingBottom: 2 };
 
@@ -961,12 +961,12 @@ export default function TPMFMO() {
   return (
     <div data-theme={tema} style={{ minHeight: "100vh", background: T.bg, fontFamily: body, color: T.ink }}>
       <style>{`@import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
-        :root{--c-bg:#F2F2F0;--c-panel:#FFFFFF;--c-ink:#141414;--c-inkSoft:#5C5C58;--c-line:#DAD9D4;--c-steel:#4A4A46;--c-frio:#B98600;--c-orange:#F2B705;--c-ok:#2E8B57;--c-warn:#D9A404;--c-danger:#C1272D;--c-inpbg:#FAFBFC;--c-soft:#F4F8FB;--c-soft2:#E4EBF0;--c-warnbg:#FFF7E0;--c-overlay:#141414;}
-        [data-theme="oscuro"]{--c-bg:#13161A;--c-panel:#1C2026;--c-ink:#E9ECEF;--c-inkSoft:#B4BCC6;--c-line:#2C323A;--c-steel:#8C939C;--c-frio:#E8A81B;--c-orange:#F2B705;--c-ok:#45B877;--c-warn:#E6B52E;--c-danger:#E0565B;--c-inpbg:#121922;--c-soft:#20262E;--c-soft2:#272E37;--c-warnbg:#2E2912;--c-overlay:#2C323A;}
-        @media (prefers-color-scheme: dark){[data-theme="auto"]{--c-bg:#13161A;--c-panel:#1C2026;--c-ink:#E9ECEF;--c-inkSoft:#B4BCC6;--c-line:#2C323A;--c-steel:#8C939C;--c-frio:#E8A81B;--c-orange:#F2B705;--c-ok:#45B877;--c-warn:#E6B52E;--c-danger:#E0565B;--c-inpbg:#121922;--c-soft:#20262E;--c-soft2:#272E37;--c-warnbg:#2E2912;--c-overlay:#2C323A;}}
+        :root{--c-bg:#F1F5F9;--c-panel:#FFFFFF;--c-ink:#0F172A;--c-inkSoft:#64748B;--c-line:#E2E8F0;--c-steel:#475569;--c-frio:#0891B2;--c-orange:#2563EB;--c-ok:#16A34A;--c-warn:#D97706;--c-danger:#DC2626;--c-inpbg:#F8FAFC;--c-soft:#EFF6FF;--c-soft2:#E2E8F0;--c-warnbg:#FEF3C7;--c-overlay:#0F172A;}
+        [data-theme="oscuro"]{--c-bg:#0F172A;--c-panel:#1E293B;--c-ink:#E2E8F0;--c-inkSoft:#94A3B8;--c-line:#334155;--c-steel:#94A3B8;--c-frio:#22D3EE;--c-orange:#3B82F6;--c-ok:#22C55E;--c-warn:#F59E0B;--c-danger:#EF4444;--c-inpbg:#0F1A2E;--c-soft:#1E293B;--c-soft2:#273449;--c-warnbg:#3B2F0F;--c-overlay:#334155;}
+        @media (prefers-color-scheme: dark){[data-theme="auto"]{--c-bg:#0F172A;--c-panel:#1E293B;--c-ink:#E2E8F0;--c-inkSoft:#94A3B8;--c-line:#334155;--c-steel:#94A3B8;--c-frio:#22D3EE;--c-orange:#3B82F6;--c-ok:#22C55E;--c-warn:#F59E0B;--c-danger:#EF4444;--c-inpbg:#0F1A2E;--c-soft:#1E293B;--c-soft2:#273449;--c-warnbg:#3B2F0F;--c-overlay:#334155;}}
         input:focus, select:focus { border-color: ${T.steel} !important; }\n        @media (max-width: 640px) { .logo-fmo { height: 44px !important; } .fila-alerta-ubic { display: none !important; } } @media (min-width: 641px) { .fila-alerta-ubic-movil { display: none !important; } }`}</style>
 
-      <header style={{ background: "#0D0D0D", color: "#fff", padding: "16px 16px 0" }}>
+      <header style={{ background: "#0F172A", color: "#fff", padding: "16px 16px 0" }}>
         <div style={{ maxWidth: 900, margin: "0 auto" }}>
           <div>
             <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
@@ -979,7 +979,7 @@ export default function TPMFMO() {
                 <span style={{ display: "inline-flex", border: "1px solid #3A3A37", borderRadius: 6, overflow: "hidden" }}>
                   {[["claro", "Claro"], ["oscuro", "Oscuro"], ["auto", "Auto"]].map(([k, l]) => (
                     <button key={k} onClick={() => cambiarTema(k)}
-                      style={{ background: tema === k ? T.orange : "transparent", color: tema === k ? "#141414" : "#B5B5B0", border: "none", padding: "4px 10px", fontFamily: display, fontSize: 12, letterSpacing: "0.04em", textTransform: "uppercase", cursor: "pointer" }}>
+                      style={{ background: tema === k ? T.orange : "transparent", color: tema === k ? "#fff" : "#B5B5B0", border: "none", padding: "4px 10px", fontFamily: display, fontSize: 12, letterSpacing: "0.04em", textTransform: "uppercase", cursor: "pointer" }}>
                       {l}
                     </button>
                   ))}
@@ -992,7 +992,7 @@ export default function TPMFMO() {
                   {enLinea ? (pendientes ? `En línea · subiendo ${pendientes}…` : "En línea · sincronizado") : `Sin conexión · ${pendientes} por subir`}
                 </span>
                 {rolLabel && (
-                  <span title="Tu rol en esta cuenta" style={{ fontFamily: display, fontSize: 12, letterSpacing: "0.04em", textTransform: "uppercase", padding: "3px 9px", borderRadius: 4, background: "rgba(242,183,5,0.16)", color: T.orange, border: "1px solid rgba(242,183,5,0.4)" }}>
+                  <span title="Tu rol en esta cuenta" style={{ fontFamily: display, fontSize: 12, letterSpacing: "0.04em", textTransform: "uppercase", padding: "3px 9px", borderRadius: 4, background: "rgba(37,99,235,0.16)", color: T.orange, border: "1px solid rgba(37,99,235,0.4)" }}>
                     {rolLabel}
                   </span>
                 )}
@@ -1004,7 +1004,6 @@ export default function TPMFMO() {
                   style={{ background: "transparent", border: "1px solid #5C5C58", color: "#B5B5B0", borderRadius: 4, padding: "3px 10px", fontFamily: display, fontSize: 13, letterSpacing: "0.04em", textTransform: "uppercase", cursor: "pointer" }}>
                   Salir
                 </button>
-                <img src={LOGO_LOCKUP} alt="CVG · Ferrominera Orinoco" className="logo-fmo" style={{ height: 64, width: "auto", display: "block" }} />
               </span>
             </div>
           </div>
@@ -1022,7 +1021,7 @@ export default function TPMFMO() {
           </nav>
         </div>
       </header>
-      <div aria-hidden="true" style={{ height: 6, background: "linear-gradient(90deg, #F2B705 0%, #C8901A 45%, #8C6014 100%)" }} />
+      <div aria-hidden="true" style={{ height: 6, background: "linear-gradient(90deg, #2563EB 0%, #1D4ED8 45%, #1E3A8A 100%)" }} />
 
       {aviso && (
         <div style={{ position: "fixed", top: 12, right: 12, zIndex: 50, background: "var(--c-overlay,#141414)", color: "#fff", padding: "10px 16px", borderRadius: 6, fontFamily: mono, fontSize: 13, borderLeft: `5px solid ${T.orange}` }}>{aviso}</div>
@@ -1049,7 +1048,7 @@ export default function TPMFMO() {
             <span style={{ fontFamily: display, fontWeight: 700, fontSize: 12, textTransform: "uppercase", letterSpacing: "0.05em", color: T.inkSoft }}>Área</span>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
               {areas.map((a) => (
-                <button key={a.id} onClick={() => cambiarArea(a.id)} style={{ fontFamily: display, fontWeight: 700, fontSize: 13, textTransform: "uppercase", letterSpacing: "0.03em", padding: "7px 14px", borderRadius: 8, border: `1.5px solid ${a.id === areaActiva ? T.orange : T.line}`, background: a.id === areaActiva ? T.orange : "transparent", color: a.id === areaActiva ? "#141414" : T.inkSoft, cursor: "pointer" }}>{a.nombre}</button>
+                <button key={a.id} onClick={() => cambiarArea(a.id)} style={{ fontFamily: display, fontWeight: 700, fontSize: 13, textTransform: "uppercase", letterSpacing: "0.03em", padding: "7px 14px", borderRadius: 8, border: `1.5px solid ${a.id === areaActiva ? T.orange : T.line}`, background: a.id === areaActiva ? T.orange : "transparent", color: a.id === areaActiva ? "#fff" : T.inkSoft, cursor: "pointer" }}>{a.nombre}</button>
               ))}
             </div>
             {permisos.admin && <button onClick={() => setTab("areas")} style={{ marginLeft: "auto", ...btnGhost(T.inkSoft) }}>Configurar áreas</button>}
@@ -1141,13 +1140,12 @@ function Login() {
     <div style={{ minHeight: "100vh", background: T.bg, fontFamily: body, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
       <style>{`@import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap');`}</style>
       <div style={{ width: "100%", maxWidth: 400 }}>
-        <div style={{ background: "#0D0D0D", borderRadius: "10px 10px 0 0", padding: "20px 22px 16px", color: "#fff" }}>
-          <img src={LOGO_LOCKUP} alt="CVG · Ferrominera Orinoco" style={{ height: 46, width: "auto", display: "block", marginBottom: 12 }} />
+        <div style={{ background: "#0F172A", borderRadius: "10px 10px 0 0", padding: "20px 22px 16px", color: "#fff" }}>
           <h1 style={{ fontFamily: display, fontSize: 26, margin: 0, textTransform: "uppercase", letterSpacing: "0.02em", lineHeight: 1.05 }}>
             TPM FMO <span style={{ color: T.orange }}>· Mantenimiento Preventivo Total</span>
           </h1>
         </div>
-        <div aria-hidden="true" style={{ height: 5, background: "linear-gradient(90deg, #F2B705 0%, #C8901A 45%, #8C6014 100%)" }} />
+        <div aria-hidden="true" style={{ height: 5, background: "linear-gradient(90deg, #2563EB 0%, #1D4ED8 45%, #1E3A8A 100%)" }} />
         <div style={{ background: T.panel, border: `1.5px solid ${T.line}`, borderTop: "none", borderRadius: "0 0 10px 10px", padding: 22, display: "flex", flexDirection: "column", gap: 12 }}>
           <Field label="Correo">
             <input style={inputStyle} type="email" autoComplete="username" value={correo} onChange={(e) => setCorreo(e.target.value)} placeholder="usuario@correo.com" />
@@ -1434,7 +1432,7 @@ function Tablero({ equipos, atenciones, lecturas, observaciones = [], alertasPre
                     <span style={{ fontFamily: mono, fontSize: 12, color: T.inkSoft }}>{grupos[g].length} equipo{grupos[g].length === 1 ? "" : "s"}</span>
                     {nRojo > 0 && <span style={{ fontFamily: mono, fontSize: 12, fontWeight: 700, color: "#fff", background: T.danger, borderRadius: 10, padding: "1px 8px" }}>{nRojo} urgente{nRojo === 1 ? "" : "s"}</span>}
                     {nAmar > 0 && <span style={{ fontFamily: mono, fontSize: 12, fontWeight: 700, color: T.ink, background: T.warn, borderRadius: 10, padding: "1px 8px" }}>{nAmar} próximo{nAmar === 1 ? "" : "s"}</span>}
-                    {nTemp > 0 && <span style={{ fontFamily: mono, fontSize: 12, fontWeight: 700, color: "#141414", background: T.orange, borderRadius: 10, padding: "1px 8px" }}>{nTemp} temp</span>}
+                    {nTemp > 0 && <span style={{ fontFamily: mono, fontSize: 12, fontWeight: 700, color: "#fff", background: T.orange, borderRadius: 10, padding: "1px 8px" }}>{nTemp} temp</span>}
                     {nPend > 0 && <span style={{ fontFamily: mono, fontSize: 12, fontWeight: 700, color: "#fff", background: T.steel, borderRadius: 10, padding: "1px 8px" }}>{nPend} pend.</span>}
                     {nRojo + nAmar + nTemp === 0 && <span style={{ fontFamily: mono, fontSize: 12, fontWeight: 700, color: T.ok }}>al día</span>}
                   </span>
@@ -3733,7 +3731,7 @@ function Guia({ onVaciar, onReal }) {
 
   const Paso = ({ n, titulo, texto }) => (
     <div style={{ display: "flex", gap: 12, marginBottom: 12, alignItems: "flex-start" }}>
-      <div style={{ width: 30, height: 30, borderRadius: 15, background: T.orange, color: "#141414", fontFamily: display, fontWeight: 700, fontSize: 17, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>{n}</div>
+      <div style={{ width: 30, height: 30, borderRadius: 15, background: T.orange, color: "#fff", fontFamily: display, fontWeight: 700, fontSize: 17, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>{n}</div>
       <div>
         <strong style={{ fontFamily: display, fontSize: 16.5, textTransform: "uppercase" }}>{titulo}</strong>
         <div style={{ fontSize: 13.5, color: T.inkSoft }}>{texto}</div>
@@ -4093,7 +4091,7 @@ function MiCuenta({ email, rol, onCerrar }) {
         </div>
 
         <div style={{ display: "flex", justifyContent: "flex-end", padding: "14px 18px 16px", marginTop: 8, borderTop: `1px solid ${T.soft2}`, background: T.soft }}>
-          <button style={{ fontFamily: display, fontWeight: 700, fontSize: 12.5, letterSpacing: "0.03em", textTransform: "uppercase", borderRadius: 6, padding: "6px 16px", cursor: "pointer", background: T.orange, color: "#141414", border: "none" }} onClick={onCerrar}>Cerrar</button>
+          <button style={{ fontFamily: display, fontWeight: 700, fontSize: 12.5, letterSpacing: "0.03em", textTransform: "uppercase", borderRadius: 6, padding: "6px 16px", cursor: "pointer", background: T.orange, color: "#fff", border: "none" }} onClick={onCerrar}>Cerrar</button>
         </div>
       </div>
     </div>
@@ -4120,15 +4118,15 @@ function NuevaClave({ tema = "auto", onListo }) {
   return (
     <div data-theme={tema} style={{ minHeight: "100vh", background: T.bg, fontFamily: body, display: "flex", alignItems: "center", justifyContent: "center", padding: 16, color: T.ink }}>
       <style>{`@import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
-        :root{--c-bg:#F2F2F0;--c-panel:#FFFFFF;--c-ink:#141414;--c-inkSoft:#5C5C58;--c-line:#DAD9D4;--c-orange:#F2B705;--c-ok:#2E8B57;--c-danger:#C1272D;--c-inpbg:#FAFBFC;}
-        [data-theme="oscuro"]{--c-bg:#13161A;--c-panel:#1C2026;--c-ink:#E9ECEF;--c-inkSoft:#B4BCC6;--c-line:#2C323A;--c-orange:#F2B705;--c-ok:#45B877;--c-danger:#E0565B;--c-inpbg:#121922;}
-        @media (prefers-color-scheme: dark){[data-theme="auto"]{--c-bg:#13161A;--c-panel:#1C2026;--c-ink:#E9ECEF;--c-inkSoft:#B4BCC6;--c-line:#2C323A;--c-orange:#F2B705;--c-ok:#45B877;--c-danger:#E0565B;--c-inpbg:#121922;}}`}</style>
+        :root{--c-bg:#F1F5F9;--c-panel:#FFFFFF;--c-ink:#0F172A;--c-inkSoft:#64748B;--c-line:#E2E8F0;--c-orange:#2563EB;--c-ok:#16A34A;--c-danger:#DC2626;--c-inpbg:#F8FAFC;}
+        [data-theme="oscuro"]{--c-bg:#0F172A;--c-panel:#1E293B;--c-ink:#E2E8F0;--c-inkSoft:#94A3B8;--c-line:#334155;--c-orange:#3B82F6;--c-ok:#22C55E;--c-danger:#EF4444;--c-inpbg:#0F1A2E;}
+        @media (prefers-color-scheme: dark){[data-theme="auto"]{--c-bg:#0F172A;--c-panel:#1E293B;--c-ink:#E2E8F0;--c-inkSoft:#94A3B8;--c-line:#334155;--c-orange:#3B82F6;--c-ok:#22C55E;--c-danger:#EF4444;--c-inpbg:#0F1A2E;}}`}</style>
       <div style={{ width: "100%", maxWidth: 400 }}>
-        <div style={{ background: "#0D0D0D", borderRadius: "10px 10px 0 0", padding: "20px 22px 16px", color: "#fff" }}>
+        <div style={{ background: "#0F172A", borderRadius: "10px 10px 0 0", padding: "20px 22px 16px", color: "#fff" }}>
           <h1 style={{ fontFamily: display, fontSize: 24, margin: 0, textTransform: "uppercase", letterSpacing: "0.02em" }}>Nueva contraseña</h1>
           <p style={{ margin: "4px 0 0", fontSize: 12.5, color: "#B5B5B0" }}>Crea una contraseña nueva para tu cuenta.</p>
         </div>
-        <div aria-hidden="true" style={{ height: 5, background: "linear-gradient(90deg, #F2B705 0%, #C8901A 45%, #8C6014 100%)" }} />
+        <div aria-hidden="true" style={{ height: 5, background: "linear-gradient(90deg, #2563EB 0%, #1D4ED8 45%, #1E3A8A 100%)" }} />
         <div style={{ background: T.panel, border: `1.5px solid ${T.line}`, borderTop: "none", borderRadius: "0 0 10px 10px", padding: 22, display: "flex", flexDirection: "column", gap: 12 }}>
           {ok ? (
             <>
@@ -4190,7 +4188,7 @@ function Areas({ areas = [], activa, onCrear, onActualizar, onEliminar, onSelecc
         {areas.map((a) => (
           <div key={a.id} style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 16px", borderBottom: `1px solid ${T.soft2}`, flexWrap: "wrap" }}>
             <div style={{ flex: 1, minWidth: 180 }}>
-              <div style={{ fontWeight: 600, fontSize: 14, display: "flex", alignItems: "center", gap: 8 }}>{a.nombre}{a.id === activa && <span style={{ fontFamily: display, fontWeight: 700, fontSize: 10.5, textTransform: "uppercase", padding: "2px 8px", borderRadius: 5, background: "rgba(242,183,5,0.16)", color: T.orange }}>Activa</span>}</div>
+              <div style={{ fontWeight: 600, fontSize: 14, display: "flex", alignItems: "center", gap: 8 }}>{a.nombre}{a.id === activa && <span style={{ fontFamily: display, fontWeight: 700, fontSize: 10.5, textTransform: "uppercase", padding: "2px 8px", borderRadius: 5, background: "rgba(37,99,235,0.16)", color: T.orange }}>Activa</span>}</div>
               <div style={{ fontFamily: mono, fontSize: 12, color: T.inkSoft, marginTop: 2 }}>{a.termino}{a.mide ? ` · mide ${a.mide}${a.unidad ? " (" + a.unidad + ")" : ""}` : " · sin medición"}{a.usaRefrigerante ? " · refrigerante" : ""}{a.usaInventario ? " · inventario" : ""}</div>
             </div>
             {a.id !== activa && <button onClick={() => onSeleccionar(a.id)} style={btnGhost(T.frio)}>Usar</button>}
