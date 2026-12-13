@@ -519,6 +519,7 @@ export default function TPMFMO() {
 
   /* ---- gestión de usuarios: cargar al abrir la pestaña (solo admin) ---- */
   useEffect(() => { if (tab === "usuarios" && perfil?.rol === "admin") cargarUsuarios(); }, [tab]);
+  useEffect(() => { if (tab === "aires" && area && !area.usaInstalados) setTab("tablero"); }, [areaActiva]);
 
   const notificar = (m) => { setAviso(m); setTimeout(() => setAviso(null), 2600); };
 
@@ -622,7 +623,7 @@ export default function TPMFMO() {
     const nueva = { id: uid(), ...l };
     setLecturas((ls) => [nueva, ...ls]);
     persistir([{ tabla: "lecturas", op: "upsert", datos: aLecturaDB(nueva, usuario.id) }]);
-    notificar(l.fuera ? "Lectura registrada · ¡FUERA DE RANGO!" : "Lectura de temperatura registrada");
+    notificar(l.fuera ? "Lectura registrada · ¡FUERA DE RANGO!" : "Lectura registrada");
   };
   /* ---- observaciones / pendientes por equipo ---- */
   const agregarObservacion = (o) => {
@@ -948,7 +949,8 @@ export default function TPMFMO() {
     admin: rol === "admin",                             /* gestión de usuarios (a futuro) */
   };
 
-  const tabs = [["tablero", "Tablero"], ["ordenes", "Órdenes"], ["equipos", "Equipos"], ["atencion", "Registrar"], ["jornadas", "Jornadas"], ["aires", "Equipos instalados"], ["diario", "Diario"], ["analisis", "Análisis"], ...(permisos.admin ? [["usuarios", "Usuarios"], ["areas", "Áreas"]] : []), ["guia", "Guía"]];
+  const muestraInstalados = !area || area.usaInstalados;
+  const tabs = [["tablero", "Tablero"], ["ordenes", "Órdenes"], ["equipos", "Equipos"], ["atencion", "Registrar"], ["jornadas", "Jornadas"], ...(muestraInstalados ? [["aires", "Equipos instalados"]] : []), ["diario", "Diario"], ["analisis", "Análisis"], ...(permisos.admin ? [["usuarios", "Usuarios"], ["areas", "Áreas"]] : []), ["guia", "Guía"]];
 
   if (!supabase) return <PantallaMensaje titulo="Falta configurar" texto="Abre src/App.jsx y pega el Project URL y la anon key del proyecto de Supabase en las dos líneas marcadas al inicio del archivo." />;
   if (!autListo) return <PantallaMensaje titulo="TPM FMO" texto="Iniciando…" />;
@@ -1053,14 +1055,14 @@ export default function TPMFMO() {
             {permisos.admin && <button onClick={() => setTab("areas")} style={{ marginLeft: "auto", ...btnGhost(T.inkSoft) }}>Configurar áreas</button>}
           </div>
         )}
-        {tab === "tablero" && <Tablero equipos={equiposActivos} atenciones={atencionesF} lecturas={lecturasF} observaciones={observacionesF} alertasPrev={alertasPrev} alertasTemp={alertasTemp} irA={setTab} onIrEquipo={irAEquipo} onEjemplo={cargarEjemplo} onReal={cargarReal} />}
+        {tab === "tablero" && <Tablero equipos={equiposActivos} atenciones={atencionesF} lecturas={lecturasF} observaciones={observacionesF} alertasPrev={alertasPrev} alertasTemp={alertasTemp} irA={setTab} onIrEquipo={irAEquipo} onEjemplo={cargarEjemplo} onReal={cargarReal} area={area} />}
         {tab === "ordenes" && <Ordenes equipos={equiposActivos} ordenes={ordenesF} onCrear={crearOrden} onActualizar={actualizarOrden} onEliminar={eliminarOrden} puede={permisos.ordenes} />}
-        {tab === "equipos" && <Equipos equipos={equiposF} atenciones={atencionesF} lecturas={lecturasF} observaciones={observacionesF} foco={focoEquipo} onAgregar={agregarEquipo} onEliminar={eliminarEquipo} onEditar={editarEquipo} onRegistrar={irARegistrar} onAgregarObs={agregarObservacion} onResolverObs={resolverObservacion} onEliminarObs={eliminarObservacion} onEliminarAtencion={eliminarAtencion} onEditarAtencion={pedirEditarAtencion} onReemplazar={reemplazarEquipo} puede={permisos.equipos} />}
-        {tab === "atencion" && <Registrar equipos={equiposF} onAtencion={registrarAtencion} onLectura={registrarLectura} preseleccion={preseleccion} onObservacion={agregarObservacion} editar={editAtencion} onActualizar={actualizarAtencion} onCancelEdit={() => setEditAtencion(null)} />}
+        {tab === "equipos" && <Equipos equipos={equiposF} atenciones={atencionesF} lecturas={lecturasF} observaciones={observacionesF} foco={focoEquipo} onAgregar={agregarEquipo} onEliminar={eliminarEquipo} onEditar={editarEquipo} onRegistrar={irARegistrar} onAgregarObs={agregarObservacion} onResolverObs={resolverObservacion} onEliminarObs={eliminarObservacion} onEliminarAtencion={eliminarAtencion} onEditarAtencion={pedirEditarAtencion} onReemplazar={reemplazarEquipo} puede={permisos.equipos} area={area} />}
+        {tab === "atencion" && <Registrar equipos={equiposF} onAtencion={registrarAtencion} onLectura={registrarLectura} preseleccion={preseleccion} onObservacion={agregarObservacion} editar={editAtencion} onActualizar={actualizarAtencion} onCancelEdit={() => setEditAtencion(null)} area={area} />}
         {tab === "jornadas" && <Jornadas equipos={equiposF} jornadas={jornadasF} onRegistrar={registrarJornada} onEliminar={eliminarJornada} onActualizar={actualizarJornada} />}
         {tab === "aires" && <AiresMontados aires={airesF} onRegistrar={registrarAire} onEliminar={eliminarAire} onAlPlan={aireAlPlan} onActualizar={actualizarAire} />}
         {tab === "diario" && <Diario equipos={equiposF} atenciones={atencionesF} lecturas={lecturasF} jornadas={jornadasF} aires={airesF} />}
-        {tab === "analisis" && <Analisis equipos={equiposF} equiposActivos={equiposActivos} atenciones={atencionesF} lecturas={lecturasF} jornadas={jornadasF} onEliminar={eliminarAtencion} onEditar={pedirEditarAtencion} amef={amef} onAmef={guardarAmef} />}
+        {tab === "analisis" && <Analisis equipos={equiposF} equiposActivos={equiposActivos} atenciones={atencionesF} lecturas={lecturasF} jornadas={jornadasF} onEliminar={eliminarAtencion} onEditar={pedirEditarAtencion} amef={amef} onAmef={guardarAmef} area={area} />}
         {tab === "usuarios" && permisos.admin && <Usuarios miembros={miembros} invitaciones={invitaciones} yoId={usuario.id} onRol={cambiarRolMiembro} onQuitar={quitarMiembro} onInvitar={invitarUsuario} onCancelar={cancelarInvitacion} onRenombrar={renombrarMiembro} />}
         {tab === "areas" && permisos.admin && <Areas areas={areas} activa={areaActiva} onCrear={crearArea} onActualizar={actualizarArea} onEliminar={eliminarArea} onSeleccionar={cambiarArea} />}
         {tab === "guia" && <Guia onVaciar={vaciarTodo} onReal={cargarReal} />}
@@ -1225,7 +1227,9 @@ function Login() {
 }
 
 /* ============================================================ TABLERO */
-function Tablero({ equipos, atenciones, lecturas, observaciones = [], alertasPrev, alertasTemp, irA, onIrEquipo, onEjemplo, onReal }) {
+function Tablero({ equipos, atenciones, lecturas, observaciones = [], alertasPrev, alertasTemp, irA, onIrEquipo, onEjemplo, onReal, area }) {
+  const uMed = area?.unidad || "°C";
+  const lMed = area?.mide || "Temperatura";
   const [busqueda, setBusqueda] = useState("");
   const [busquedaDif, setBusquedaDif] = useState("");
   useEffect(() => { const t = setTimeout(() => setBusquedaDif(busqueda), 200); return () => clearTimeout(t); }, [busqueda]);
@@ -1288,7 +1292,7 @@ function Tablero({ equipos, atenciones, lecturas, observaciones = [], alertasPre
           const filtros = [
             ["danger", "Urgentes", urgentes.length, T.danger, "#fff"],
             ["warn", "Próximos", proximos.length, T.warn, "#141414"],
-            ["temp", "Temperatura", alertasTemp.length, T.orange, "#141414"],
+            ["temp", lMed, alertasTemp.length, T.orange, "#141414"],
             ["pend", "Pendientes", pendientesList.length, T.steel, "#fff"],
           ];
           const seleccion = filtroAlerta === "danger" ? urgentes.map((x) => ({ tipo: "prev", e: x.e, s: x.s }))
@@ -1351,7 +1355,7 @@ function Tablero({ equipos, atenciones, lecturas, observaciones = [], alertasPre
                                 )}
                                 {it.tipo === "temp" && (
                                   <span style={{ fontFamily: mono, fontSize: 12.5, fontWeight: 700, color: T.danger, whiteSpace: "nowrap", flexShrink: 0 }}>
-                                    {fmt(+it.l.valor)} °C
+                                    {fmt(+it.l.valor)} {uMed}
                                   </span>
                                 )}
                               </div>
@@ -1362,7 +1366,7 @@ function Tablero({ equipos, atenciones, lecturas, observaciones = [], alertasPre
                                 </div>
                               ) : (
                                 <div className="fila-alerta-ubic-movil" style={{ color: T.inkSoft, fontSize: 12, paddingLeft: 17, marginTop: 2 }}>
-                                  {it.e.ubicacion}{it.tipo === "temp" ? ` · rango ${it.e.tempMin !== "" && it.e.tempMin != null ? it.e.tempMin : "—"} a ${it.e.tempMax !== "" && it.e.tempMax != null ? it.e.tempMax : "—"} °C` : ""}
+                                  {it.e.ubicacion}{it.tipo === "temp" ? ` · rango ${it.e.tempMin !== "" && it.e.tempMin != null ? it.e.tempMin : "—"} a ${it.e.tempMax !== "" && it.e.tempMax != null ? it.e.tempMax : "—"} ${uMed}` : ""}
                                 </div>
                               )}
                             </div>
@@ -1457,7 +1461,7 @@ function Tablero({ equipos, atenciones, lecturas, observaciones = [], alertasPre
                               <Dato etiqueta="Próx. prev." valor={`${Math.max(0, e.intervaloDias - s.dias)} d`} color={s.color} />
                               <Dato etiqueta="TMFS" valor={ind.mtfs != null ? fmt(ind.mtfs) + " h" : "—"} />
                               <Dato etiqueta="Gas total" valor={ind.gasTotal > 0 ? fmt(ind.gasTotal, 2) + " kg" : "—"} color={ind.gasTotal > 2 ? T.warn : T.ink} />
-                              <Dato etiqueta="Últ. temp" valor={lect ? fmt(+lect.valor) + " °C" : "—"} color={lect ? (lect.fuera ? T.danger : T.ok) : T.inkSoft} />
+                              <Dato etiqueta={`Últ. ${lMedCorta.toLowerCase()}`} valor={lect ? fmt(+lect.valor) + " " + uMed : "—"} color={lect ? (lect.fuera ? T.danger : T.ok) : T.inkSoft} />
                             </div>
                           </div>
                         </div>
@@ -1479,7 +1483,10 @@ function Tablero({ equipos, atenciones, lecturas, observaciones = [], alertasPre
 
 /* ============================================================ EQUIPOS */
 /* campos de la ficha técnica — compartidos por "nuevo equipo" y "editar" */
-function FichaCampos({ f, set, gerenciasExistentes, idLista }) {
+function FichaCampos({ f, set, gerenciasExistentes, idLista, area }) {
+  const uMed = area?.unidad || "°C";
+  const lMed = area?.mide || "Temperatura";
+  const usaRef = !area || area.usaRefrigerante;
   return (
     <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 8 }}>
       <Field label="Código / nombre" ayuda="Identificador del equipo. Si la empresa maneja códigos de activo, úsalo (ej: AA-EDF2-014).">
@@ -1505,9 +1512,11 @@ function FichaCampos({ f, set, gerenciasExistentes, idLista }) {
       <Field label="Serial (opcional)" ayuda="Número de serie de fábrica que aparece en la placa del equipo. Útil para garantías y pedidos de repuestos. No todos los equipos lo tienen registrado — se puede completar después al visitarlos.">
         <input style={inputStyle} value={f.serial} onChange={set("serial")} placeholder="5804K05926" />
       </Field>
-      <Field label="Refrigerante" ayuda="Tipo de gas que usa el equipo. Permite saber qué comprar, controlar el consumo y planificar la transición de gases descontinuados como el R-22.">
-        <select style={inputStyle} value={f.refrigerante} onChange={set("refrigerante")}>{REFRIGERANTES.map((r) => <option key={r}>{r}</option>)}</select>
-      </Field>
+      {usaRef && (
+        <Field label="Refrigerante" ayuda="Tipo de gas que usa el equipo. Permite saber qué comprar, controlar el consumo y planificar la transición de gases descontinuados como el R-22.">
+          <select style={inputStyle} value={f.refrigerante} onChange={set("refrigerante")}>{REFRIGERANTES.map((r) => <option key={r}>{r}</option>)}</select>
+        </Field>
+      )}
       <Field label="Año instalación (opcional)" ayuda="Permite calcular la edad del equipo. Un equipo viejo con fallas repetidas es un candidato documentado a reemplazo.">
         <input style={inputStyle} type="number" min="1960" max="2030" value={f.anio} onChange={set("anio")} placeholder="2015" />
       </Field>
@@ -1523,18 +1532,20 @@ function FichaCampos({ f, set, gerenciasExistentes, idLista }) {
       <Field label="Último preventivo">
         <input style={inputStyle} type="date" value={f.ultimoPrev} onChange={set("ultimoPrev")} />
       </Field>
-      <Field label="Temp. objetivo mín (°C)" ayuda="Rango de temperatura esperado del equipo (opcional). Si una lectura sale del rango, el tablero lo alerta. Ej: cava de alimentos 2 a 6 °C; oficina climatizada 22 a 26 °C.">
+      <Field label={`${lMed} objetivo mín (${uMed})`} ayuda="Rango esperado del equipo (opcional). Si una lectura sale del rango, el tablero lo alerta.">
         <input style={inputStyle} type="number" step="0.5" value={f.tempMin} onChange={set("tempMin")} placeholder="2" />
       </Field>
-      <Field label="Temp. objetivo máx (°C)">
+      <Field label={`${lMed} objetivo máx (${uMed})`}>
         <input style={inputStyle} type="number" step="0.5" value={f.tempMax} onChange={set("tempMax")} placeholder="6" />
       </Field>
     </div>
   );
 }
 
-function Equipos({ equipos, atenciones, lecturas, observaciones = [], foco, onAgregar, onEliminar, onEditar, onRegistrar, onAgregarObs, onResolverObs, onEliminarObs, onEliminarAtencion, onEditarAtencion, onReemplazar, puede = true }) {
+function Equipos({ equipos, atenciones, lecturas, observaciones = [], foco, onAgregar, onEliminar, onEditar, onRegistrar, onAgregarObs, onResolverObs, onEliminarObs, onEliminarAtencion, onEditarAtencion, onReemplazar, puede = true, area }) {
   const vacio = { nombre: "", tipo: TIPOS_EQUIPO[0], gerencia: "", ubicacion: "", marcaModelo: "", serial: "", refrigerante: REFRIGERANTES[0], anio: "", capacidad: "", criticidad: "B", intervaloDias: "90", ultimoPrev: hoy(), tempMin: "", tempMax: "" };
+  const uMed = area?.unidad || "°C";
+  const lMedCorta = area?.mide || "Temp.";
   const [f, setF] = useState(vacio);
   const [busqueda, setBusqueda] = useState("");
   const [busquedaDif, setBusquedaDif] = useState("");
@@ -1616,7 +1627,7 @@ function Equipos({ equipos, atenciones, lecturas, observaciones = [], foco, onAg
       {puede && (
         <section style={{ background: T.panel, border: `1.5px solid ${T.line}`, borderRadius: 8, padding: 16 }}>
           <h2 style={h2Style}>Nuevo equipo · ficha técnica</h2>
-          <FichaCampos f={f} set={set} gerenciasExistentes={gerenciasExistentes} idLista="lista-gerencias" />
+          <FichaCampos f={f} set={set} gerenciasExistentes={gerenciasExistentes} idLista="lista-gerencias" area={area} />
           <button style={{ ...btn(T.orange), marginTop: 12 }} onClick={agregar}>Agregar equipo</button>
         </section>
       )}
@@ -1860,7 +1871,7 @@ function Equipos({ equipos, atenciones, lecturas, observaciones = [], foco, onAg
           <div onClick={(ev) => ev.stopPropagation()} style={{ background: T.panel, border: `1.5px solid ${T.line}`, borderTop: `5px solid ${T.frio}`, borderRadius: 10, padding: 18, maxWidth: 840, width: "100%", maxHeight: "90vh", overflowY: "auto" }}>
             <h2 style={h2Style}>Reemplazar equipo</h2>
             <p style={{ fontSize: 13, color: T.inkSoft, margin: "0 0 10px" }}>El equipo anterior pasará a <strong>retirado</strong> (sale de alertas, pero su historial se conserva) y se registrará este equipo nuevo en la misma ubicación, empezando limpio. Coloca el código y serial del equipo nuevo.</p>
-            <FichaCampos f={fe} set={setE} gerenciasExistentes={gerenciasExistentes} idLista="lista-gerencias-reemp" />
+            <FichaCampos f={fe} set={setE} gerenciasExistentes={gerenciasExistentes} idLista="lista-gerencias-reemp" area={area} />
             <div style={{ display: "flex", gap: 8, marginTop: 14, flexWrap: "wrap" }}>
               <button style={{ ...btn(T.frio), opacity: valida(fe) ? 1 : 0.5 }} disabled={!valida(fe)} onClick={guardarReemplazo}>Confirmar reemplazo</button>
               <button style={btnGhost(T.inkSoft)} onClick={() => setReemplazando(null)}>Cancelar</button>
@@ -1873,7 +1884,7 @@ function Equipos({ equipos, atenciones, lecturas, observaciones = [], foco, onAg
         <div onClick={() => setEditando(null)} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.55)", zIndex: 100, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
           <div onClick={(ev) => ev.stopPropagation()} style={{ background: T.panel, border: `1.5px solid ${T.line}`, borderTop: `5px solid ${T.orange}`, borderRadius: 10, padding: 18, maxWidth: 840, width: "100%", maxHeight: "90vh", overflowY: "auto" }}>
             <h2 style={h2Style}>Editar ficha técnica · {fe.nombre || "equipo"}</h2>
-            <FichaCampos f={fe} set={setE} gerenciasExistentes={gerenciasExistentes} idLista="lista-gerencias-edit" />
+            <FichaCampos f={fe} set={setE} gerenciasExistentes={gerenciasExistentes} idLista="lista-gerencias-edit" area={area} />
             <div style={{ display: "flex", gap: 8, marginTop: 14, flexWrap: "wrap" }}>
               <button style={{ ...btn(T.orange), opacity: valida(fe) ? 1 : 0.5 }} disabled={!valida(fe)} onClick={guardarEdicion}>Guardar cambios</button>
               <button style={btnGhost(T.inkSoft)} onClick={() => setEditando(null)}>Cancelar</button>
@@ -1886,7 +1897,9 @@ function Equipos({ equipos, atenciones, lecturas, observaciones = [], foco, onAg
 }
 
 /* ============================================================ REGISTRAR (atenciones + lecturas) */
-function Registrar({ equipos, onAtencion, onLectura, preseleccion, onObservacion, editar, onActualizar, onCancelEdit }) {
+function Registrar({ equipos, onAtencion, onLectura, preseleccion, onObservacion, editar, onActualizar, onCancelEdit, area }) {
+  const uMed = area?.unidad || "°C";
+  const lMed = area?.mide || "Temperatura";
   const [modo, setModo] = useState("correctiva");
   const [f, setF] = useState({ equipoId: "", fecha: hoy(), causa: "", horasFuera: "", kgGas: "", presion: "", tecnico: "", nota: "", valor: "" });
   const [checks, setChecks] = useState({});
@@ -2015,7 +2028,7 @@ function Registrar({ equipos, onAtencion, onLectura, preseleccion, onObservacion
     else if (t === "revision") setModo("revision");
     else if (t === "lectura") setModo("lectura");
   };
-  const botonesTipo = [["correctivo", "Correctivo", T.danger], ["prev_total", "Prev. total", T.ok], ["prev_parcial", "Prev. parcial", T.steel], ["revision", "Revisión / ajuste", T.frio], ["lectura", "Lectura de temp.", T.orange]];
+  const botonesTipo = [["correctivo", "Correctivo", T.danger], ["prev_total", "Prev. total", T.ok], ["prev_parcial", "Prev. parcial", T.steel], ["revision", "Revisión / ajuste", T.frio], ["lectura", "Lectura", T.orange]];
 
   return (
     <div style={{ maxWidth: 760 }}>
@@ -2031,7 +2044,7 @@ function Registrar({ equipos, onAtencion, onLectura, preseleccion, onObservacion
       <section style={{ background: T.panel, border: `1.5px solid ${T.line}`, borderRadius: 8, padding: 16 }}>
         {editId && <div style={{ background: "rgba(74,74,70,0.10)", border: `1.5px solid ${T.steel}`, borderRadius: 8, padding: "8px 12px", marginBottom: 10, fontSize: 13 }}>✎ Editando un registro existente. Corrige los datos y pulsa <strong>Guardar cambios</strong>.</div>}
         <h2 style={h2Style}>
-          {esFalla ? "Registrar mantenimiento correctivo" : esRev ? "Registrar revisión / ajuste" : esPrev ? (reinicia ? "Registrar preventivo total" : "Registrar preventivo parcial") : "Registrar lectura de temperatura"}
+          {esFalla ? "Registrar mantenimiento correctivo" : esRev ? "Registrar revisión / ajuste" : esPrev ? (reinicia ? "Registrar preventivo total" : "Registrar preventivo parcial") : `Registrar lectura de ${lMed.toLowerCase()}`}
           <Ayuda texto={esFalla
             ? "El equipo falló y se reparó: registra la causa raíz, las horas que estuvo fuera de servicio, el técnico y el gas usado si hubo recarga. Alimenta la disponibilidad, el Pareto y el control de refrigerante."
             : esRev
@@ -2076,7 +2089,7 @@ function Registrar({ equipos, onAtencion, onLectura, preseleccion, onObservacion
           )}
 
           {esLectura && (
-            <Field label="Temperatura medida (°C)">
+            <Field label={`${lMed} medida (${uMed})`}>
               <input style={inputStyle} type="number" step="0.1" value={f.valor} onChange={set("valor")} placeholder="4.5" />
             </Field>
           )}
@@ -2154,7 +2167,7 @@ function Registrar({ equipos, onAtencion, onLectura, preseleccion, onObservacion
 
         {esLectura && eq && (
           <p style={{ fontSize: 13, color: T.inkSoft, marginTop: 10 }}>
-            Rango objetivo de {eq.nombre}: {eq.tempMin !== "" && eq.tempMin != null ? `${eq.tempMin} °C` : "—"} a {eq.tempMax !== "" && eq.tempMax != null ? `${eq.tempMax} °C` : "—"}{(eq.tempMin === "" || eq.tempMin == null) && (eq.tempMax === "" || eq.tempMax == null) ? " (sin rango definido en la ficha — la lectura se guarda sin evaluación)" : ""}.
+            Rango objetivo de {eq.nombre}: {eq.tempMin !== "" && eq.tempMin != null ? `${eq.tempMin} ${uMed}` : "—"} a {eq.tempMax !== "" && eq.tempMax != null ? `${eq.tempMax} ${uMed}` : "—"}{(eq.tempMin === "" || eq.tempMin == null) && (eq.tempMax === "" || eq.tempMax == null) ? " (sin rango definido en la ficha — la lectura se guarda sin evaluación)" : ""}.
           </p>
         )}
 
@@ -2581,7 +2594,7 @@ function Diario({ equipos, atenciones, lecturas, jornadas, aires }) {
           <Tarjeta key={l.id} color={l.fuera ? T.danger : T.steel}>
             <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 6 }}>
               <strong style={{ fontFamily: mono, fontSize: 14 }}>{nombreEq(l.equipoId)}</strong>
-              <span style={{ fontFamily: mono, fontSize: 14, fontWeight: 700, color: l.fuera ? T.danger : T.ok }}>{l.valor} °C{l.fuera ? " · FUERA DE RANGO" : ""}</span>
+              <span style={{ fontFamily: mono, fontSize: 14, fontWeight: 700, color: l.fuera ? T.danger : T.ok }}>{l.valor} {uMed}{l.fuera ? " · FUERA DE RANGO" : ""}</span>
             </div>
             <div style={{ fontSize: 12.5, color: T.inkSoft, marginTop: 2 }}>{areaEq(l.equipoId)}{l.tecnico ? ` · ${l.tecnico}` : ""}</div>
           </Tarjeta>
