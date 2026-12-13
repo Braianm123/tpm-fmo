@@ -795,7 +795,7 @@ export default function TPMFMO() {
     if (!supabase) return;
     try {
       const [pf, iv] = await Promise.all([
-        supabase.from("perfiles").select("id,rol,nombre").order("nombre"),
+        supabase.from("perfiles").select("id,rol,nombre,email").order("nombre"),
         supabase.from("invitaciones").select("*").eq("estado", "pendiente").order("creado", { ascending: false }),
       ]);
       if (!pf.error && pf.data) setMiembros(pf.data);
@@ -823,15 +823,27 @@ export default function TPMFMO() {
     });
   };
 
-  const invitarUsuario = async (email, rol) => {
+  const invitarUsuario = async (nombre, email, rol) => {
     const e = (email || "").trim().toLowerCase();
     if (!e) { notificar("Escribe un correo"); return; }
     try {
-      const q = await supabase.from("invitaciones").insert({ email: e, rol, org_id: perfil?.orgId });
+      const q = await supabase.from("invitaciones").insert({ email: e, rol, org_id: perfil?.orgId, nombre: (nombre || "").trim() });
       if (q.error) throw q.error;
       notificar("Invitación creada");
       cargarUsuarios();
     } catch (er) { notificar("No se pudo crear la invitación"); }
+  };
+
+  const renombrarMiembro = async (id, nombre) => {
+    const n = (nombre || "").trim();
+    if (!n) { notificar("Escribe un nombre"); return; }
+    try {
+      const q = await supabase.from("perfiles").update({ nombre: n }).eq("id", id);
+      if (q.error) throw q.error;
+      setMiembros((xs) => xs.map((m) => (m.id === id ? { ...m, nombre: n } : m)));
+      if (id === usuario.id) setPerfil((p) => (p ? { ...p, nombre: n } : p));
+      notificar("Nombre actualizado");
+    } catch (e) { notificar("No se pudo guardar el nombre"); }
   };
 
   const cancelarInvitacion = async (id) => {
@@ -971,7 +983,7 @@ export default function TPMFMO() {
         {tab === "aires" && <AiresMontados aires={aires} onRegistrar={registrarAire} onEliminar={eliminarAire} onAlPlan={aireAlPlan} onActualizar={actualizarAire} />}
         {tab === "diario" && <Diario equipos={equipos} atenciones={atenciones} lecturas={lecturas} jornadas={jornadas} aires={aires} />}
         {tab === "analisis" && <Analisis equipos={equipos} equiposActivos={equiposActivos} atenciones={atenciones} lecturas={lecturas} jornadas={jornadas} onEliminar={eliminarAtencion} onEditar={pedirEditarAtencion} amef={amef} onAmef={guardarAmef} />}
-        {tab === "usuarios" && permisos.admin && <Usuarios miembros={miembros} invitaciones={invitaciones} yoId={usuario.id} onRol={cambiarRolMiembro} onQuitar={quitarMiembro} onInvitar={invitarUsuario} onCancelar={cancelarInvitacion} />}
+        {tab === "usuarios" && permisos.admin && <Usuarios miembros={miembros} invitaciones={invitaciones} yoId={usuario.id} onRol={cambiarRolMiembro} onQuitar={quitarMiembro} onInvitar={invitarUsuario} onCancelar={cancelarInvitacion} onRenombrar={renombrarMiembro} />}
         {tab === "guia" && <Guia onVaciar={vaciarTodo} onReal={cargarReal} />}
       </main>
     </div>
@@ -3829,9 +3841,12 @@ function Guia({ onVaciar, onReal }) {
   );
 }
 
-function Usuarios({ miembros = [], invitaciones = [], yoId, onRol, onQuitar, onInvitar, onCancelar }) {
+function Usuarios({ miembros = [], invitaciones = [], yoId, onRol, onQuitar, onInvitar, onCancelar, onRenombrar = () => {} }) {
+  const [nombre, setNombre] = useState("");
   const [email, setEmail] = useState("");
   const [rol, setRol] = useState("tecnico");
+  const [editId, setEditId] = useState(null);
+  const [nombreTmp, setNombreTmp] = useState("");
   const ROLES = [
     { k: "admin", l: "Administrador", c: T.orange },
     { k: "jefe", l: "Jefe", c: "#4A90D9" },
@@ -3839,9 +3854,11 @@ function Usuarios({ miembros = [], invitaciones = [], yoId, onRol, onQuitar, onI
     { k: "tecnico", l: "Técnico", c: T.steel },
   ];
   const rolInfo = (k) => ROLES.find((r) => r.k === k) || ROLES[3];
-  const inicial = (n) => { const s = (n || "?").split("@")[0]; return (s.slice(0, 2) || "?").toUpperCase(); };
+  const inicial = (n) => { const p = (n || "?").trim().split(/\s+/); const s = p.length >= 2 ? p[0][0] + p[1][0] : (n || "?").replace(/@.*/, "").slice(0, 2); return (s || "?").toUpperCase(); };
   const nAdmins = miembros.filter((m) => m.rol === "admin").length;
-  const enviar = () => { if (!email.trim()) { return; } onInvitar(email, rol); setEmail(""); setRol("tecnico"); };
+  const enviar = () => { if (!email.trim()) { return; } onInvitar(nombre, email, rol); setNombre(""); setEmail(""); setRol("tecnico"); };
+  const editar = (m) => { setEditId(m.id); setNombreTmp(m.nombre || ""); };
+  const guardarNombre = () => { if (!nombreTmp.trim()) return; onRenombrar(editId, nombreTmp.trim()); setEditId(null); };
   const chip = (info) => ({ fontFamily: display, fontWeight: 700, fontSize: 12.5, textTransform: "uppercase", letterSpacing: "0.03em", padding: "4px 11px", borderRadius: 6, border: `1.5px solid ${info.c}`, color: info.c, background: "transparent", whiteSpace: "nowrap" });
 
   return (
@@ -3869,9 +3886,26 @@ function Usuarios({ miembros = [], invitaciones = [], yoId, onRol, onQuitar, onI
           const info = rolInfo(m.rol); const soyYo = m.id === yoId;
           return (
             <div key={m.id} style={{ display: "flex", alignItems: "center", gap: 14, padding: "12px 16px", borderBottom: `1px solid ${T.soft2}`, flexWrap: "wrap" }}>
-              <div style={{ width: 40, height: 40, borderRadius: "50%", background: soyYo ? T.ink : T.soft2, color: soyYo ? T.orange : T.steel, display: "flex", alignItems: "center", justifyContent: "center", fontFamily: display, fontWeight: 700, fontSize: 15 }}>{inicial(m.nombre)}</div>
+              <div style={{ width: 40, height: 40, borderRadius: "50%", background: soyYo ? T.ink : T.soft2, color: soyYo ? T.orange : T.steel, display: "flex", alignItems: "center", justifyContent: "center", fontFamily: display, fontWeight: 700, fontSize: 15, flexShrink: 0 }}>{inicial(m.nombre)}</div>
               <div style={{ flex: 1, minWidth: 180 }}>
-                <div style={{ fontWeight: 600, fontSize: 14, wordBreak: "break-all" }}>{m.nombre || "(sin nombre)"}{soyYo && <span style={{ fontFamily: mono, fontSize: 11, color: T.inkSoft }}> · tú</span>}</div>
+                {editId === m.id ? (
+                  <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+                    <input value={nombreTmp} onChange={(e) => setNombreTmp(e.target.value)} onKeyDown={(e) => e.key === "Enter" && guardarNombre()} autoFocus placeholder="Nombre del trabajador" style={{ ...inputStyle, width: "auto", fontFamily: body, padding: "6px 10px" }} />
+                    <button onClick={guardarNombre} style={btn(T.orange, true)}>Guardar</button>
+                    <button onClick={() => setEditId(null)} style={btnGhost(T.inkSoft)}>Cancelar</button>
+                  </div>
+                ) : (
+                  <>
+                    <div style={{ fontWeight: 600, fontSize: 14, display: "flex", alignItems: "center", gap: 7, flexWrap: "wrap" }}>
+                      <span>{m.nombre || "(sin nombre)"}</span>
+                      {soyYo && <span style={{ fontFamily: mono, fontSize: 11, color: T.inkSoft, fontWeight: 400 }}>· tú</span>}
+                      <button onClick={() => editar(m)} title="Editar nombre" aria-label="Editar nombre" style={{ background: "none", border: "none", color: T.steel, cursor: "pointer", padding: 0, display: "inline-flex" }}>
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9" /><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" /></svg>
+                      </button>
+                    </div>
+                    <div style={{ fontSize: 12, color: T.inkSoft, fontFamily: mono, wordBreak: "break-all" }}>{m.email || ""}</div>
+                  </>
+                )}
               </div>
               {soyYo ? (
                 <span style={chip(info)}>{info.l}</span>
@@ -3890,10 +3924,11 @@ function Usuarios({ miembros = [], invitaciones = [], yoId, onRol, onQuitar, onI
 
       <section style={{ background: T.panel, border: `1.5px solid ${T.line}`, borderTop: `3px solid ${T.orange}`, borderRadius: 12, padding: 16 }}>
         <strong style={{ fontFamily: display, fontSize: 16, textTransform: "uppercase", letterSpacing: "0.03em" }}>Invitar a alguien</strong>
-        <p style={{ fontSize: 12.5, color: T.inkSoft, margin: "4px 0 12px" }}>Al registrarse con ese correo, entra directo a tu empresa con el rol asignado. Nadie puede entrar sin invitación.</p>
+        <p style={{ fontSize: 12.5, color: T.inkSoft, margin: "4px 0 12px" }}>Al registrarse con ese correo, entra directo a tu empresa con el nombre y rol que le pongas. Nadie puede entrar sin invitación.</p>
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end" }}>
-          <Field label="Correo" ancho={240}><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="persona@empresa.com" style={inputStyle} /></Field>
-          <Field label="Rol" ancho={170}>
+          <Field label="Nombre" ancho={180}><input type="text" value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder="Nombre del trabajador" style={inputStyle} /></Field>
+          <Field label="Correo" ancho={220}><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="persona@empresa.com" style={inputStyle} /></Field>
+          <Field label="Rol" ancho={150}>
             <select value={rol} onChange={(e) => setRol(e.target.value)} style={inputStyle}>{ROLES.map((r) => <option key={r.k} value={r.k}>{r.l}</option>)}</select>
           </Field>
           <button onClick={enviar} style={btn(T.orange)}>Enviar invitación</button>
