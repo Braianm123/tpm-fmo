@@ -14,12 +14,21 @@ import { createClient } from "@supabase/supabase-js";
 
 const T = {
   bg: "var(--c-bg,#F2F2F0)", panel: "var(--c-panel,#FFFFFF)", ink: "var(--c-ink,#141414)", inkSoft: "var(--c-inkSoft,#5C5C58)",
-  line: "var(--c-line,#DAD9D4)", steel: "var(--c-steel,#4A4A46)", frio: "var(--c-frio,#B98600)", orange: "var(--c-orange,#F2B705)",
+  line: "var(--c-line,#DAD9D4)", steel: "var(--c-steel,#4A4A46)", frio: "var(--c-frio,#B98600)", orange: "var(--c-orange,#FFB800)",
   ok: "var(--c-ok,#2E8B57)", warn: "var(--c-warn,#D9A404)", danger: "var(--c-danger,#C1272D)",
 };
 const display = "'Barlow Condensed', 'Arial Narrow', sans-serif";
 const body = "'IBM Plex Sans', system-ui, sans-serif";
 const mono = "'IBM Plex Mono', Consolas, monospace";
+
+const IsoMantta = ({ size = 40 }) => (
+  <svg width={size} height={size} viewBox="0 0 120 120" role="img" aria-label="Mantta" style={{ display: "block", flexShrink: 0 }}>
+    <polygon points="60,5 109,33 109,87 60,115 11,87 11,33" fill="#FFB800" />
+    <polygon points="60,16 99.5,38.5 99.5,81.5 60,104 20.5,81.5 20.5,38.5" fill="none" stroke="#0D1015" strokeWidth="4" />
+    <path fill="#0D1015" fillRule="evenodd" d="M40,84 V44 H53 L60,62 L67,44 H80 V84 H67 V60 L60,74 L53,60 V84 Z" />
+    <path fill="#FFB800" d="M48,56 L58,70 L55,73 L45,59 Z" />
+  </svg>
+);
 
 
 /* ================= CONFIGURACIÓN DE SUPABASE =================
@@ -952,26 +961,27 @@ export default function TPMFMO() {
   const tabs = [["tablero", "Tablero"], ["ordenes", "Órdenes"], ["equipos", "Equipos"], ["atencion", "Registrar"], ["jornadas", "Jornadas"], ...(muestraInstalados ? [["aires", "Equipos instalados"]] : []), ["diario", "Diario"], ["analisis", "Análisis"], ...(permisos.admin ? [["usuarios", "Usuarios"], ["areas", "Áreas"]] : []), ["guia", "Guía"]];
 
   if (!supabase) return <PantallaMensaje titulo="Falta configurar" texto="Abre src/App.jsx y pega el Project URL y la anon key del proyecto de Supabase en las dos líneas marcadas al inicio del archivo." />;
-  if (!autListo) return <PantallaMensaje titulo="TPM FMO" texto="Iniciando…" />;
+  if (!autListo) return <PantallaMensaje titulo="MANTTA" texto="Iniciando…" />;
   if (recuperando) return <NuevaClave tema={tema} onListo={() => setRecuperando(false)} />;
   if (!usuario) return <Login />;
-  if (!cargado) return <PantallaMensaje titulo="TPM FMO" texto="Cargando los datos del área…" />;
+  if (!cargado) return <PantallaMensaje titulo="MANTTA" texto="Cargando los datos del área…" />;
 
   return (
     <div data-theme={tema} style={{ minHeight: "100vh", background: T.bg, fontFamily: body, color: T.ink }}>
       <style>{`@import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
-        :root{--c-bg:#F2F2F0;--c-panel:#FFFFFF;--c-ink:#141414;--c-inkSoft:#5C5C58;--c-line:#DAD9D4;--c-steel:#4A4A46;--c-frio:#B98600;--c-orange:#F2B705;--c-ok:#2E8B57;--c-warn:#D9A404;--c-danger:#C1272D;--c-inpbg:#FAFBFC;--c-soft:#F4F8FB;--c-soft2:#F5F7F9;--c-warnbg:#FFF7E0;--c-overlay:#141414;}
-        [data-theme="oscuro"]{--c-bg:#15150F;--c-panel:#201F17;--c-ink:#F2F2EC;--c-inkSoft:#A6A59A;--c-line:#33322A;--c-steel:#A6A59A;--c-frio:#E0A72E;--c-orange:#F2B705;--c-ok:#3DAF6E;--c-warn:#E0B020;--c-danger:#E0565B;--c-inpbg:#1C1B14;--c-soft:#262318;--c-soft2:#232219;--c-warnbg:#3A3115;--c-overlay:#141414;}
-        @media (prefers-color-scheme: dark){[data-theme="auto"]{--c-bg:#15150F;--c-panel:#201F17;--c-ink:#F2F2EC;--c-inkSoft:#A6A59A;--c-line:#33322A;--c-steel:#A6A59A;--c-frio:#E0A72E;--c-orange:#F2B705;--c-ok:#3DAF6E;--c-warn:#E0B020;--c-danger:#E0565B;--c-inpbg:#1C1B14;--c-soft:#262318;--c-soft2:#232219;--c-warnbg:#3A3115;--c-overlay:#141414;}}
+        :root{--c-bg:#F2F2F0;--c-panel:#FFFFFF;--c-ink:#141414;--c-inkSoft:#5C5C58;--c-line:#DAD9D4;--c-steel:#4A4A46;--c-frio:#B98600;--c-orange:#FFB800;--c-ok:#2E8B57;--c-warn:#D9A404;--c-danger:#C1272D;--c-inpbg:#FAFBFC;--c-soft:#F4F8FB;--c-soft2:#F5F7F9;--c-warnbg:#FFF7E0;--c-overlay:#141414;}
+        [data-theme="oscuro"]{--c-bg:#15150F;--c-panel:#201F17;--c-ink:#F2F2EC;--c-inkSoft:#A6A59A;--c-line:#33322A;--c-steel:#A6A59A;--c-frio:#E0A72E;--c-orange:#FFB800;--c-ok:#3DAF6E;--c-warn:#E0B020;--c-danger:#E0565B;--c-inpbg:#1C1B14;--c-soft:#262318;--c-soft2:#232219;--c-warnbg:#3A3115;--c-overlay:#141414;}
+        @media (prefers-color-scheme: dark){[data-theme="auto"]{--c-bg:#15150F;--c-panel:#201F17;--c-ink:#F2F2EC;--c-inkSoft:#A6A59A;--c-line:#33322A;--c-steel:#A6A59A;--c-frio:#E0A72E;--c-orange:#FFB800;--c-ok:#3DAF6E;--c-warn:#E0B020;--c-danger:#E0565B;--c-inpbg:#1C1B14;--c-soft:#262318;--c-soft2:#232219;--c-warnbg:#3A3115;--c-overlay:#141414;}}
         input:focus, select:focus { border-color: ${T.steel} !important; }\n        @media (max-width: 640px) { .logo-fmo { height: 44px !important; } .fila-alerta-ubic { display: none !important; } } @media (min-width: 641px) { .fila-alerta-ubic-movil { display: none !important; } }`}</style>
 
-      <header style={{ background: "#0D0D0D", color: "#fff", padding: "16px 16px 0" }}>
+      <header style={{ background: "#0D1015", color: "#fff", padding: "16px 16px 0" }}>
         <div style={{ maxWidth: 900, margin: "0 auto" }}>
           <div>
             <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-              <span>
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 12 }}>
+                <IsoMantta size={46} />
                 <h1 style={{ fontFamily: display, fontWeight: 700, fontSize: 32, margin: 0, letterSpacing: "0.02em", textTransform: "uppercase", lineHeight: 1 }}>
-                  TPM FMO <span style={{ color: T.orange }}>· Mantenimiento Preventivo Total</span>
+                  MANTTA <span style={{ color: T.orange }}>· Mantenimiento Preventivo</span>
                 </h1>
               </span>
               <span style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: 12, flexWrap: "wrap", justifyContent: "flex-end" }}>
@@ -991,7 +1001,7 @@ export default function TPMFMO() {
                   {enLinea ? (pendientes ? `En línea · subiendo ${pendientes}…` : "En línea · sincronizado") : `Sin conexión · ${pendientes} por subir`}
                 </span>
                 {rolLabel && (
-                  <span title="Tu rol en esta cuenta" style={{ fontFamily: display, fontSize: 12, letterSpacing: "0.04em", textTransform: "uppercase", padding: "3px 9px", borderRadius: 4, background: "rgba(242,183,5,0.16)", color: T.orange, border: "1px solid rgba(242,183,5,0.4)" }}>
+                  <span title="Tu rol en esta cuenta" style={{ fontFamily: display, fontSize: 12, letterSpacing: "0.04em", textTransform: "uppercase", padding: "3px 9px", borderRadius: 4, background: "rgba(255,184,0,0.16)", color: T.orange, border: "1px solid rgba(255,184,0,0.4)" }}>
                     {rolLabel}
                   </span>
                 )}
@@ -1020,7 +1030,7 @@ export default function TPMFMO() {
           </nav>
         </div>
       </header>
-      <div aria-hidden="true" style={{ height: 6, background: "linear-gradient(90deg, #F2B705 0%, #C8901A 45%, #8C6014 100%)" }} />
+      <div aria-hidden="true" style={{ height: 6, background: "linear-gradient(90deg, #FFB800 0%, #D49400 45%, #8A5E0C 100%)" }} />
 
       {aviso && (
         <div style={{ position: "fixed", top: 12, right: 12, zIndex: 50, background: "var(--c-overlay,#141414)", color: "#fff", padding: "10px 16px", borderRadius: 6, fontFamily: mono, fontSize: 13, borderLeft: `5px solid ${T.orange}` }}>{aviso}</div>
@@ -1139,12 +1149,15 @@ function Login() {
     <div style={{ minHeight: "100vh", background: T.bg, fontFamily: body, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
       <style>{`@import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap');`}</style>
       <div style={{ width: "100%", maxWidth: 400 }}>
-        <div style={{ background: "#0D0D0D", borderRadius: "10px 10px 0 0", padding: "20px 22px 16px", color: "#fff" }}>
-          <h1 style={{ fontFamily: display, fontSize: 26, margin: 0, textTransform: "uppercase", letterSpacing: "0.02em", lineHeight: 1.05 }}>
-            TPM FMO <span style={{ color: T.orange }}>· Mantenimiento Preventivo Total</span>
-          </h1>
+        <div style={{ background: "#0D1015", borderRadius: "10px 10px 0 0", padding: "20px 22px 16px", color: "#fff" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+            <IsoMantta size={40} />
+            <h1 style={{ fontFamily: display, fontSize: 26, margin: 0, textTransform: "uppercase", letterSpacing: "0.02em", lineHeight: 1.05 }}>
+              MANTTA <span style={{ color: T.orange }}>· Mantenimiento Preventivo</span>
+            </h1>
+          </div>
         </div>
-        <div aria-hidden="true" style={{ height: 5, background: "linear-gradient(90deg, #F2B705 0%, #C8901A 45%, #8C6014 100%)" }} />
+        <div aria-hidden="true" style={{ height: 5, background: "linear-gradient(90deg, #FFB800 0%, #D49400 45%, #8A5E0C 100%)" }} />
         <div style={{ background: T.panel, border: `1.5px solid ${T.line}`, borderTop: "none", borderRadius: "0 0 10px 10px", padding: 22, display: "flex", flexDirection: "column", gap: 12 }}>
           <Field label="Correo">
             <input style={inputStyle} type="email" autoComplete="username" value={correo} onChange={(e) => setCorreo(e.target.value)} placeholder="usuario@correo.com" />
@@ -1236,7 +1249,7 @@ function Tablero({ equipos, atenciones, lecturas, observaciones = [], alertasPre
   if (!equipos.length)
     return (
       <div style={{ background: T.panel, border: `1.5px solid ${T.line}`, borderRadius: 8, padding: "28px 24px" }}>
-        <p style={{ fontFamily: display, fontSize: 26, fontWeight: 700, margin: "0 0 6px", textTransform: "uppercase" }}>TPM FMO · Mantenimiento Preventivo Total</p>
+        <p style={{ fontFamily: display, fontSize: 26, fontWeight: 700, margin: "0 0 6px", textTransform: "uppercase", display: "flex", alignItems: "center", gap: 10 }}><IsoMantta size={34} />MANTTA · Mantenimiento Preventivo</p>
         <p style={{ color: T.inkSoft, margin: "0 0 18px", maxWidth: 620 }}>
           Sistema de gestión del mantenimiento de los equipos de frío: inventario con ficha técnica y criticidad,
           preventivos por calendario con checklist guiado, control de temperaturas y consumo de refrigerante,
@@ -3758,15 +3771,14 @@ function Guia({ onVaciar, onReal }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14, maxWidth: 800 }}>
 
-      <S titulo="¿Qué es TPM FMO?">
+      <S titulo="¿Qué es Mantta?">
         <p style={{ margin: "6px 0" }}>
-          <strong>TPM</strong> son las siglas de <strong>Mantenimiento Productivo Total</strong> (Total Productive
-          Maintenance), la metodología de gestión que busca cero fallas y cero pérdidas en los equipos; y
-          <strong> FMO</strong> son las siglas de <strong>Ferrominera Orinoco</strong>. TPM FMO es, entonces, el sistema
-          de gestión del mantenimiento de los <strong>equipos de refrigeración</strong>: el inventario
-          completo con su ficha técnica, el calendario de preventivos con
+          <strong>Mantta</strong> es el sistema de gestión del <strong>mantenimiento preventivo</strong> de los equipos:
+          el inventario completo con su ficha técnica, el calendario de preventivos con
           alertas automáticas, el registro de cada falla atendida y los indicadores que muestran cómo se está
-          desempeñando el parque de equipos.
+          desempeñando el parque de equipos. Se apoya en la metodología <strong>TPM</strong> (Mantenimiento Productivo
+          Total), que busca cero fallas y cero pérdidas, y su nombre viene de <em>"mantto"</em>, como se abrevia
+          mantenimiento en planta.
         </p>
         <p style={{ margin: "6px 0" }}>
           Su objetivo es apoyar el paso del mantenimiento <strong style={{ color: T.danger }}>correctivo</strong> (reparar
@@ -3924,7 +3936,7 @@ function Guia({ onVaciar, onReal }) {
       </section>
 
       <p style={{ fontSize: 12, color: T.inkSoft, textAlign: "center", margin: "4px 0 0" }}>
-        TPM FMO · Mantenimiento Preventivo Total · CVG Ferrominera Orinoco
+        MANTTA · Mantenimiento Preventivo
       </p>
     </div>
   );
@@ -4117,15 +4129,15 @@ function NuevaClave({ tema = "auto", onListo }) {
   return (
     <div data-theme={tema} style={{ minHeight: "100vh", background: T.bg, fontFamily: body, display: "flex", alignItems: "center", justifyContent: "center", padding: 16, color: T.ink }}>
       <style>{`@import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
-        :root{--c-bg:#F2F2F0;--c-panel:#FFFFFF;--c-ink:#141414;--c-inkSoft:#5C5C58;--c-line:#DAD9D4;--c-orange:#F2B705;--c-ok:#2E8B57;--c-danger:#C1272D;--c-inpbg:#FAFBFC;}
-        [data-theme="oscuro"]{--c-bg:#15150F;--c-panel:#201F17;--c-ink:#F2F2EC;--c-inkSoft:#A6A59A;--c-line:#33322A;--c-orange:#F2B705;--c-ok:#3DAF6E;--c-danger:#E0565B;--c-inpbg:#1C1B14;}
-        @media (prefers-color-scheme: dark){[data-theme="auto"]{--c-bg:#15150F;--c-panel:#201F17;--c-ink:#F2F2EC;--c-inkSoft:#A6A59A;--c-line:#33322A;--c-orange:#F2B705;--c-ok:#3DAF6E;--c-danger:#E0565B;--c-inpbg:#1C1B14;}}`}</style>
+        :root{--c-bg:#F2F2F0;--c-panel:#FFFFFF;--c-ink:#141414;--c-inkSoft:#5C5C58;--c-line:#DAD9D4;--c-orange:#FFB800;--c-ok:#2E8B57;--c-danger:#C1272D;--c-inpbg:#FAFBFC;}
+        [data-theme="oscuro"]{--c-bg:#15150F;--c-panel:#201F17;--c-ink:#F2F2EC;--c-inkSoft:#A6A59A;--c-line:#33322A;--c-orange:#FFB800;--c-ok:#3DAF6E;--c-danger:#E0565B;--c-inpbg:#1C1B14;}
+        @media (prefers-color-scheme: dark){[data-theme="auto"]{--c-bg:#15150F;--c-panel:#201F17;--c-ink:#F2F2EC;--c-inkSoft:#A6A59A;--c-line:#33322A;--c-orange:#FFB800;--c-ok:#3DAF6E;--c-danger:#E0565B;--c-inpbg:#1C1B14;}}`}</style>
       <div style={{ width: "100%", maxWidth: 400 }}>
-        <div style={{ background: "#0D0D0D", borderRadius: "10px 10px 0 0", padding: "20px 22px 16px", color: "#fff" }}>
+        <div style={{ background: "#0D1015", borderRadius: "10px 10px 0 0", padding: "20px 22px 16px", color: "#fff" }}>
           <h1 style={{ fontFamily: display, fontSize: 24, margin: 0, textTransform: "uppercase", letterSpacing: "0.02em" }}>Nueva contraseña</h1>
           <p style={{ margin: "4px 0 0", fontSize: 12.5, color: "#B5B5B0" }}>Crea una contraseña nueva para tu cuenta.</p>
         </div>
-        <div aria-hidden="true" style={{ height: 5, background: "linear-gradient(90deg, #F2B705 0%, #C8901A 45%, #8C6014 100%)" }} />
+        <div aria-hidden="true" style={{ height: 5, background: "linear-gradient(90deg, #FFB800 0%, #D49400 45%, #8A5E0C 100%)" }} />
         <div style={{ background: T.panel, border: `1.5px solid ${T.line}`, borderTop: "none", borderRadius: "0 0 10px 10px", padding: 22, display: "flex", flexDirection: "column", gap: 12 }}>
           {ok ? (
             <>
@@ -4187,7 +4199,7 @@ function Areas({ areas = [], activa, onCrear, onActualizar, onEliminar, onSelecc
         {areas.map((a) => (
           <div key={a.id} style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 16px", borderBottom: `1px solid ${T.soft2}`, flexWrap: "wrap" }}>
             <div style={{ flex: 1, minWidth: 180 }}>
-              <div style={{ fontWeight: 600, fontSize: 14, display: "flex", alignItems: "center", gap: 8 }}>{a.nombre}{a.id === activa && <span style={{ fontFamily: display, fontWeight: 700, fontSize: 10.5, textTransform: "uppercase", padding: "2px 8px", borderRadius: 5, background: "rgba(242,183,5,0.16)", color: T.orange }}>Activa</span>}</div>
+              <div style={{ fontWeight: 600, fontSize: 14, display: "flex", alignItems: "center", gap: 8 }}>{a.nombre}{a.id === activa && <span style={{ fontFamily: display, fontWeight: 700, fontSize: 10.5, textTransform: "uppercase", padding: "2px 8px", borderRadius: 5, background: "rgba(255,184,0,0.16)", color: T.orange }}>Activa</span>}</div>
               <div style={{ fontFamily: mono, fontSize: 12, color: T.inkSoft, marginTop: 2 }}>{a.termino}{a.mide ? ` · mide ${a.mide}${a.unidad ? " (" + a.unidad + ")" : ""}` : " · sin medición"}{a.usaRefrigerante ? " · refrigerante" : ""}{a.usaInventario ? " · inventario" : ""}</div>
             </div>
             {a.id !== activa && <button onClick={() => onSeleccionar(a.id)} style={btnGhost(T.frio)}>Usar</button>}
