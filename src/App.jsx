@@ -129,8 +129,10 @@ const deAreaDB = (r) => ({
   objMin: r.obj_min == null ? "" : String(r.obj_min), objMax: r.obj_max == null ? "" : String(r.obj_max),
   usaRefrigerante: !!r.usa_refrigerante, usaInstalados: !!r.usa_instalados, usaInventario: !!r.usa_inventario,
   usaConsumible: !!r.usa_consumible, consumibleNombre: r.consumible_nombre || "", consumibleUnidad: r.consumible_unidad || "",
+  tipos: Array.isArray(r.tipos) ? r.tipos : [], tareas: Array.isArray(r.tareas) ? r.tareas : [], causas: Array.isArray(r.causas) ? r.causas : [],
   orden: r.orden || 0,
 });
+const limpiarLista = (v) => (Array.isArray(v) ? v : String(v || "").split("\n")).map((s) => String(s).trim()).filter(Boolean);
 const aAreaDB = (a, orgId) => ({
   id: a.id, org_id: orgId || undefined, nombre: a.nombre, termino: a.termino || "Equipo",
   mide: a.mide || null, unidad: a.unidad || null,
@@ -138,6 +140,9 @@ const aAreaDB = (a, orgId) => ({
   obj_max: a.objMax === "" || a.objMax == null ? null : +a.objMax,
   usa_refrigerante: !!a.usaRefrigerante, usa_instalados: !!a.usaInstalados, usa_inventario: !!a.usaInventario,
   usa_consumible: !!a.usaConsumible, consumible_nombre: a.consumibleNombre || null, consumible_unidad: a.consumibleUnidad || null,
+  tipos: limpiarLista(a.tipos).length ? limpiarLista(a.tipos) : null,
+  tareas: limpiarLista(a.tareas).length ? limpiarLista(a.tareas) : null,
+  causas: limpiarLista(a.causas).length ? limpiarLista(a.causas) : null,
   orden: +a.orden || 0,
 });
 const unidadConsumo = (area) => (!area || area.usaRefrigerante) ? "kg de gas" : (area.consumibleUnidad ? area.consumibleUnidad + " de " + (area.consumibleNombre || "consumible") : (area.consumibleNombre || "consumible"));
@@ -1542,13 +1547,14 @@ function FichaCampos({ f, set, gerenciasExistentes, idLista, area }) {
   const uMed = area?.unidad || "°C";
   const lMed = area?.mide || "Temperatura";
   const usaRef = !area || area.usaRefrigerante;
+  const tiposFicha = (area && area.tipos && area.tipos.length) ? area.tipos : TIPOS_EQUIPO;
   return (
     <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 8 }}>
       <Field label="Código / nombre" ayuda="Identificador del equipo. Si la empresa maneja códigos de activo, úsalo (ej: AA-EDF2-014).">
         <input style={inputStyle} value={f.nombre} onChange={set("nombre")} placeholder="AA-EDF2-014" />
       </Field>
       <Field label="Tipo">
-        <select style={inputStyle} value={f.tipo} onChange={set("tipo")}>{TIPOS_EQUIPO.map((t) => <option key={t}>{t}</option>)}</select>
+        <select style={inputStyle} value={f.tipo} onChange={set("tipo")}>{(f.tipo && !tiposFicha.includes(f.tipo) ? [f.tipo, ...tiposFicha] : tiposFicha).map((t) => <option key={t}>{t}</option>)}</select>
       </Field>
       <Field label="Área / Gerencia" ayuda="La gerencia o área de Ferrominera donde está el equipo. El tablero agrupa los equipos por este campo. Escribe el nombre o elige uno ya usado en la lista para mantener los nombres uniformes.">
         <>
@@ -1959,6 +1965,8 @@ function Registrar({ equipos, onAtencion, onLectura, preseleccion, onObservacion
   const usaConsReg = !!(area && area.usaConsumible);
   const muestraConsumo = usaRefReg || usaConsReg;
   const labelConsumo = usaRefReg ? "Refrigerante cargado (kg)" : `${area?.consumibleNombre || "Consumible"} usado${area?.consumibleUnidad ? " (" + area.consumibleUnidad + ")" : ""}`;
+  const causasReg = (area && area.causas && area.causas.length) ? [...area.causas, "Otra"] : CAUSAS_FALLA;
+  const tareasDe = (eqX) => (area && area.tareas && area.tareas.length) ? area.tareas : (eqX ? (CHECKLISTS[eqX.tipo] || CHECKLISTS["Otro"]) : []);
   const [modo, setModo] = useState("correctiva");
   const [f, setF] = useState({ equipoId: "", fecha: hoy(), causa: "", horasFuera: "", kgGas: "", presion: "", tecnico: "", nota: "", valor: "" });
   const [checks, setChecks] = useState({});
@@ -1992,7 +2000,7 @@ function Registrar({ equipos, onAtencion, onLectura, preseleccion, onObservacion
     const esRevE = editar.tipo === "revision";
     const esPrevE = editar.tipo === "preventiva";
     setModo(esRevE ? "revision" : esPrevE ? "preventiva" : "correctiva");
-    const causaEnLista = (esRevE ? REV_HALLAZGOS : CAUSAS_FALLA).includes(editar.causa);
+    const causaEnLista = (esRevE ? REV_HALLAZGOS : causasReg).includes(editar.causa);
     const notaLimpia = String(editar.nota || "").replace(/^\[PARCIAL\]\s*/, "");
     setF({
       equipoId: editar.equipoId || "", fecha: String(editar.fecha || hoy()).slice(0, 10),
@@ -2003,7 +2011,7 @@ function Registrar({ equipos, onAtencion, onLectura, preseleccion, onObservacion
     });
     setCausaOtra(!esPrevE && !causaEnLista && editar.causa ? editar.causa : "");
     const eqE = equipos.find((x) => x.id === editar.equipoId);
-    const predef = eqE ? (CHECKLISTS[eqE.tipo] || CHECKLISTS["Otro"]) : [];
+    const predef = tareasDe(eqE);
     const ch = {}; const ex = [];
     (editar.tareas || []).forEach((t) => { if (predef.includes(t)) ch[t] = true; else ex.push({ texto: t, hecho: true }); });
     setChecks(ch); setExtras(ex); setExtraTxt("");
@@ -2017,7 +2025,7 @@ function Registrar({ equipos, onAtencion, onLectura, preseleccion, onObservacion
   }, [editar]);
 
   const eq = equipos.find((x) => x.id === f.equipoId);
-  const tareas = eq ? (CHECKLISTS[eq.tipo] || CHECKLISTS["Otro"]) : [];
+  const tareas = tareasDe(eq);
   const nHechas = tareas.filter((t) => checks[t]).length;
   const extrasHechas = extras.filter((x) => x.hecho).length;
   const repuestosSel = [...REPUESTOS_COMUNES.filter((r) => repSel[r]), ...repCustom];
@@ -2131,7 +2139,7 @@ function Registrar({ equipos, onAtencion, onLectura, preseleccion, onObservacion
               <Field label={esRev ? "Hallazgo" : "Causa de la falla"} ancho={200}>
                 <select style={inputStyle} value={f.causa} onChange={set("causa")}>
                   <option value="">Selecciona…</option>
-                  {(esRev ? REV_HALLAZGOS : CAUSAS_FALLA).map((c) => <option key={c}>{c}</option>)}
+                  {(esRev ? REV_HALLAZGOS : causasReg).map((c) => <option key={c}>{c}</option>)}
                 </select>
               </Field>
               {f.causa === "Otra" && (
@@ -4314,13 +4322,14 @@ function Inventario({ recursos = [], onCrear, onAjustar, onEditar, onEliminar, p
 }
 
 function Areas({ areas = [], activa, onCrear, onActualizar, onEliminar, onSeleccionar }) {
-  const vacio = { nombre: "", termino: "Equipo", mide: "", unidad: "", objMin: "", objMax: "", usaRefrigerante: false, usaInstalados: false, usaInventario: false, usaConsumible: false, consumibleNombre: "", consumibleUnidad: "" };
+  const vacio = { nombre: "", termino: "Equipo", mide: "", unidad: "", objMin: "", objMax: "", usaRefrigerante: false, usaInstalados: false, usaInventario: false, usaConsumible: false, consumibleNombre: "", consumibleUnidad: "", tipos: [], tareas: [], causas: [] };
   const [modo, setModo] = useState(null); /* null | "new" | id */
   const [f, setF] = useState(vacio);
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
   const abrirNueva = () => { setF(vacio); setModo("new"); };
-  const abrirEditar = (a) => { setF({ nombre: a.nombre || "", termino: a.termino || "Equipo", mide: a.mide || "", unidad: a.unidad || "", objMin: a.objMin || "", objMax: a.objMax || "", usaRefrigerante: !!a.usaRefrigerante, usaInstalados: !!a.usaInstalados, usaInventario: !!a.usaInventario, usaConsumible: !!a.usaConsumible, consumibleNombre: a.consumibleNombre || "", consumibleUnidad: a.consumibleUnidad || "" }); setModo(a.id); };
-  const guardar = () => { if (!f.nombre.trim()) return; if (modo === "new") onCrear(f); else onActualizar(modo, f); setModo(null); };
+  const abrirEditar = (a) => { setF({ nombre: a.nombre || "", termino: a.termino || "Equipo", mide: a.mide || "", unidad: a.unidad || "", objMin: a.objMin || "", objMax: a.objMax || "", usaRefrigerante: !!a.usaRefrigerante, usaInstalados: !!a.usaInstalados, usaInventario: !!a.usaInventario, usaConsumible: !!a.usaConsumible, consumibleNombre: a.consumibleNombre || "", consumibleUnidad: a.consumibleUnidad || "", tipos: a.tipos || [], tareas: a.tareas || [], causas: a.causas || [] }); setModo(a.id); };
+  const guardar = () => { if (!f.nombre.trim()) return; const limpio = { ...f, tipos: limpiarLista(f.tipos), tareas: limpiarLista(f.tareas), causas: limpiarLista(f.causas) }; if (modo === "new") onCrear(limpio); else onActualizar(modo, limpio); setModo(null); };
+  const txtArea = { ...inputStyle, minHeight: 80, lineHeight: 1.5, resize: "vertical", fontFamily: body };
   const chk = (k, label) => (
     <label style={{ display: "flex", alignItems: "center", gap: 9, cursor: "pointer", fontSize: 13.5, color: T.ink }}>
       <input type="checkbox" checked={!!f[k]} onChange={(e) => set(k, e.target.checked)} style={{ width: 18, height: 18, accentColor: T.orange }} />
@@ -4374,7 +4383,16 @@ function Areas({ areas = [], activa, onCrear, onActualizar, onEliminar, onSelecc
             )}
             {chk("usaInventario", "Usa inventario de recursos (stock)")}
           </div>
-          <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
+          <div style={{ border: `1px dashed ${T.orange}`, borderRadius: 9, background: T.warnbg, padding: 14, margin: "4px 0 2px" }}>
+            <div style={{ fontFamily: display, fontWeight: 800, fontSize: 13, color: "#8A5E0C", textTransform: "uppercase", letterSpacing: "0.03em" }}>Personaliza tu área (opcional)</div>
+            <div style={{ fontSize: 11.5, color: T.inkSoft, margin: "3px 0 10px" }}>Una por línea. Si lo dejas vacío, se usa una lista básica. (Refrigeración ya trae las suyas.)</div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              <Field label={`Tipos de ${(f.termino || "equipo").toLowerCase()}`}><textarea style={txtArea} value={(f.tipos || []).join("\n")} onChange={(e) => set("tipos", e.target.value.split("\n"))} placeholder={"Camión\nMontacargas\nGrúa"} /></Field>
+              <Field label="Tareas del preventivo (checklist)"><textarea style={txtArea} value={(f.tareas || []).join("\n")} onChange={(e) => set("tareas", e.target.value.split("\n"))} placeholder={"Cambio de aceite y filtro\nRevisar frenos\nRevisar niveles"} /></Field>
+              <Field label="Causas de falla comunes"><textarea style={txtArea} value={(f.causas || []).join("\n")} onChange={(e) => set("causas", e.target.value.split("\n"))} placeholder={"Falla de motor\nSistema eléctrico\nFrenos"} /></Field>
+            </div>
+          </div>
+          <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", marginTop: 14 }}>
             <button onClick={() => setModo(null)} style={btnGhost(T.inkSoft)}>Cancelar</button>
             <button onClick={guardar} style={btn(T.orange)}>Guardar área</button>
           </div>
