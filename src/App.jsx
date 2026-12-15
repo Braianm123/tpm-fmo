@@ -323,33 +323,42 @@ const CritBadge = ({ c }) => (
 /* ---------- datos de ejemplo para la demostración ---------- */
 function datosDeEjemplo() {
   const d = (n) => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
-  const eq = (o) => ({ id: uid(), marcaModelo: "", capacidad: "", anio: "", tempMin: "", tempMax: "", ...o });
+  const eq = (o) => ({ id: uid(), marcaModelo: "", capacidad: "", anio: "", tempMin: "", tempMax: "", refrigerante: "", ...o });
   const equipos = [
-    eq({ nombre: "AA-SEDE-001", tipo: "Central / compacto", gerencia: "Edif. Administrativo Sede", ubicacion: "Piso 1 · ala norte", refrigerante: "R-410A", criticidad: "B", intervaloDias: 90, ultimoPrev: d(30), anio: "2018" }),
-    eq({ nombre: "AA-SEDE-014", tipo: "Split", gerencia: "Edif. Administrativo Sede", ubicacion: "Piso 2 · oficina de planificación", refrigerante: "R-22", criticidad: "C", intervaloDias: 90, ultimoPrev: d(84), anio: "2009" }),
-    eq({ nombre: "AA-SEDE-022", tipo: "Split", gerencia: "Edif. Administrativo Sede", ubicacion: "Piso 3 · sala de reuniones", refrigerante: "R-410A", criticidad: "C", intervaloDias: 90, ultimoPrev: d(55), anio: "2020" }),
-    eq({ nombre: "AP-SE-01", tipo: "Aire de precisión", gerencia: "Sala Eléctrica Principal", ubicacion: "Sala de control", refrigerante: "R-407C", criticidad: "A", intervaloDias: 45, ultimoPrev: d(43), anio: "2016", tempMin: "18", tempMax: "24" }),
-    eq({ nombre: "AP-SE-02", tipo: "Aire de precisión", gerencia: "Sala Eléctrica Principal", ubicacion: "Sala de servidores", refrigerante: "R-407C", criticidad: "A", intervaloDias: 45, ultimoPrev: d(12), anio: "2016", tempMin: "18", tempMax: "24" }),
-    eq({ nombre: "CAVA-COM-01", tipo: "Cava / cuarto frío", gerencia: "Comedor Principal", ubicacion: "Cocina · cámara de carnes", refrigerante: "R-404A", criticidad: "A", intervaloDias: 60, ultimoPrev: d(20), anio: "2012", tempMin: "-2", tempMax: "4" }),
-    eq({ nombre: "NEV-COM-03", tipo: "Nevera / congelador", gerencia: "Comedor Principal", ubicacion: "Cocina · lácteos", refrigerante: "R-134a", criticidad: "B", intervaloDias: 90, ultimoPrev: d(35), anio: "2019", tempMin: "2", tempMax: "6" }),
-    eq({ nombre: "BEB-TC-05", tipo: "Bebedero", gerencia: "Taller Central", ubicacion: "Nave 2 · entrada", refrigerante: "R-134a", criticidad: "C", intervaloDias: 120, ultimoPrev: d(60), anio: "2021" }),
-    eq({ nombre: "AA-TC-08", tipo: "Central / compacto", gerencia: "Taller Central", ubicacion: "Oficinas de supervisión", refrigerante: "R-410A", criticidad: "B", intervaloDias: 90, ultimoPrev: d(82), anio: "2014" }),
+    eq({ nombre: "Equipo 01", tipo: "Equipo", gerencia: "Área A", ubicacion: "Zona 1", criticidad: "A", intervaloDias: 60, ultimoPrev: d(58), anio: "2019" }),
+    eq({ nombre: "Equipo 02", tipo: "Equipo", gerencia: "Área A", ubicacion: "Zona 2", criticidad: "A", intervaloDias: 45, ultimoPrev: d(20), anio: "2020" }),
+    eq({ nombre: "Equipo 03", tipo: "Equipo", gerencia: "Área B", ubicacion: "Zona 3", criticidad: "A", intervaloDias: 30, ultimoPrev: d(40), anio: "2017" }),
+    eq({ nombre: "Equipo 04", tipo: "Equipo", gerencia: "Área B", ubicacion: "Zona 4", criticidad: "B", intervaloDias: 90, ultimoPrev: d(100), anio: "2015" }),
+    eq({ nombre: "Equipo 05", tipo: "Equipo", gerencia: "Taller", ubicacion: "Zona 5", criticidad: "C", intervaloDias: 120, ultimoPrev: d(82), anio: "2021" }),
   ];
   const id = (n) => equipos.find((e) => e.nombre === n).id;
+  const tareasDemo = ["Inspección general", "Limpieza", "Revisión de componentes", "Lubricación y ajustes", "Prueba de funcionamiento"];
   const atenciones = [
-    { id: uid(), equipoId: id("AA-SEDE-014"), tipo: "correctiva", fecha: d(9), causa: "Fuga de refrigerante", horasFuera: 30, kgGas: 1.4, tecnico: "J. Pérez", nota: "Fuga en conexión de válvula; se recargó gas", tareas: [] },
-    { id: uid(), equipoId: id("AA-SEDE-014"), tipo: "correctiva", fecha: d(52), causa: "Fuga de refrigerante", horasFuera: 26, kgGas: 1.2, tecnico: "J. Pérez", nota: "Recarga; fuga no ubicada", tareas: [] },
-    { id: uid(), equipoId: id("CAVA-COM-01"), tipo: "correctiva", fecha: d(15), causa: "Falla eléctrica / contactor", horasFuera: 7, kgGas: 0, tecnico: "M. Rodríguez", nota: "Contactor del compresor reemplazado", tareas: [] },
-    { id: uid(), equipoId: id("AA-TC-08"), tipo: "correctiva", fecha: d(25), causa: "Serpentín sucio / obstrucción", horasFuera: 5, kgGas: 0, tecnico: "L. García", nota: "Limpieza profunda de serpentines", tareas: [] },
-    { id: uid(), equipoId: id("AP-SE-02"), tipo: "preventiva", fecha: d(12), causa: "", horasFuera: 0, kgGas: 0.3, tecnico: "M. Rodríguez", nota: "", tareas: CHECKLISTS["Aire de precisión"].slice(0, 7) },
-    { id: uid(), equipoId: id("CAVA-COM-01"), tipo: "preventiva", fecha: d(20), causa: "", horasFuera: 0, kgGas: 0, tecnico: "J. Pérez", nota: "", tareas: CHECKLISTS["Cava / cuarto frío"] },
+    { id: uid(), equipoId: id("Equipo 01"), tipo: "preventiva", fecha: d(58), causa: "", horasFuera: 0, kgGas: 2, presion: 0, tecnico: "J. Pérez", nota: "Preventivo completo", tareas: tareasDemo },
+    { id: uid(), equipoId: id("Equipo 03"), tipo: "preventiva", fecha: d(40), causa: "", horasFuera: 0, kgGas: 1.5, presion: 0, tecnico: "M. Rodríguez", nota: "", tareas: tareasDemo.slice(0, 4) },
+    { id: uid(), equipoId: id("Equipo 02"), tipo: "correctiva", fecha: d(12), causa: "Falla eléctrica", horasFuera: 6, kgGas: 0, presion: 0, tecnico: "L. García", nota: "Se reemplazó un componente", tareas: [] },
+    { id: uid(), equipoId: id("Equipo 04"), tipo: "correctiva", fecha: d(28), causa: "Desgaste mecánico", horasFuera: 10, kgGas: 0, presion: 0, tecnico: "J. Pérez", nota: "Reparación y ajuste", tareas: [] },
+    { id: uid(), equipoId: id("Equipo 02"), tipo: "correctiva", fecha: d(60), causa: "Falla eléctrica", horasFuera: 4, kgGas: 0, presion: 0, tecnico: "L. García", nota: "", tareas: [] },
   ];
   const lecturas = [
-    { id: uid(), equipoId: id("CAVA-COM-01"), fecha: d(1), valor: 7.5, fuera: true, tecnico: "M. Rodríguez" },
-    { id: uid(), equipoId: id("AP-SE-01"), fecha: d(2), valor: 21, fuera: false, tecnico: "M. Rodríguez" },
-    { id: uid(), equipoId: id("NEV-COM-03"), fecha: d(3), valor: 4, fuera: false, tecnico: "J. Pérez" },
+    { id: uid(), equipoId: id("Equipo 01"), fecha: d(2), valor: 68, fuera: false, tecnico: "J. Pérez" },
+    { id: uid(), equipoId: id("Equipo 03"), fecha: d(3), valor: 110, fuera: false, tecnico: "M. Rodríguez" },
+    { id: uid(), equipoId: id("Equipo 05"), fecha: d(5), valor: 54, fuera: false, tecnico: "J. Pérez" },
   ];
-  return { equipos, atenciones, lecturas };
+  const jornadas = [
+    { id: uid(), gerencia: "Área A", fechaInicio: d(3), fechaFin: d(3), equiposAtendidos: 2, tecnico: "J. Pérez", nota: "Rondas de inspección", desglose: [] },
+    { id: uid(), gerencia: "Área B", fechaInicio: d(7), fechaFin: d(7), equiposAtendidos: 3, tecnico: "M. Rodríguez", nota: "", desglose: [] },
+  ];
+  const ordenes = [
+    { id: uid(), equipoId: id("Equipo 04"), descripcion: "Revisar anomalía reportada", tipo: "correctivo", prioridad: "alta", estado: "abierta", tecnico: "L. García", fechaCreada: d(2), fechaVence: d(1), nota: "" },
+    { id: uid(), equipoId: id("Equipo 01"), descripcion: "Preventivo programado del mes", tipo: "preventivo", prioridad: "media", estado: "abierta", tecnico: "J. Pérez", fechaCreada: d(1), fechaVence: d(-6), nota: "" },
+  ];
+  const recursos = [
+    { id: uid(), nombre: "Lubricante", cantidad: 40, minimo: 15, unidad: "litros" },
+    { id: uid(), nombre: "Filtros", cantidad: 8, minimo: 10, unidad: "uds" },
+    { id: uid(), nombre: "Repuestos generales", cantidad: 0, minimo: 6, unidad: "uds" },
+  ];
+  return { equipos, atenciones, lecturas, jornadas, ordenes, recursos };
 }
 
 /* Inventario real: Programa de Mantenimiento 2026 (FERRO-5479), taller de Refrigeración. */
@@ -667,7 +676,13 @@ export default function TPMFMO() {
   };
   const cargarEjemplo = () => {
     const d = datosDeEjemplo();
-    setEquipos(d.equipos); setAtenciones(d.atenciones); setLecturas(d.lecturas);
+    const a = areaActiva || null;
+    setEquipos(d.equipos.map((e) => ({ ...e, areaId: a })));
+    setAtenciones(d.atenciones);
+    setLecturas(d.lecturas);
+    setJornadas(d.jornadas.map((j) => ({ ...j, areaId: a })));
+    setOrdenes(d.ordenes.map((o) => ({ ...o, areaId: a })));
+    setRecursos(d.recursos.map((r) => ({ ...r, areaId: a })));
     notificar("Datos de ejemplo cargados (demostración)");
   };
   const cargarReal = () => {
@@ -1301,14 +1316,14 @@ function Tablero({ equipos, atenciones, lecturas, observaciones = [], alertasPre
       <div style={{ background: T.panel, border: `1.5px solid ${T.line}`, borderRadius: 8, padding: "28px 24px" }}>
         <p style={{ fontFamily: display, fontSize: 26, fontWeight: 700, margin: "0 0 6px", textTransform: "uppercase", display: "flex", alignItems: "center", gap: 10 }}><IsoMantta size={34} />MANTTA · Mantenimiento Preventivo</p>
         <p style={{ color: T.inkSoft, margin: "0 0 18px", maxWidth: 620 }}>
-          Sistema de gestión del mantenimiento de los equipos de frío: inventario con ficha técnica y criticidad,
-          preventivos por calendario con checklist guiado, control de temperaturas y consumo de refrigerante,
-          y registro de fallas con indicadores de disponibilidad.
+          Sistema de gestión del mantenimiento preventivo: inventario de equipos con ficha técnica y criticidad,
+          preventivos por calendario con checklist, registro de fallas y lecturas, inventario de recursos,
+          e indicadores de disponibilidad. Cada área lo configura a su medida.
         </p>
         {[
-          ["1", "Levanta el inventario", "En EQUIPOS registra cada aire, cava o chiller indicando su área o gerencia, ubicación exacta, criticidad, refrigerante y frecuencia de preventivo."],
-          ["2", "Registra el trabajo del área", "En REGISTRAR se anota cada falla atendida (con causa, técnico y gas usado), cada preventivo ejecutado (con su checklist) y las lecturas de temperatura."],
-          ["3", "Gestiona con datos", "El TABLERO agrupa los equipos por área con su resumen de alertas, prioriza los preventivos por vencer y avisa temperaturas fuera de rango; ANÁLISIS muestra el Pareto de causas y el consumo de refrigerante."],
+          ["1", "Levanta el inventario", `En EQUIPOS registra cada ${(area?.termino || "equipo").toLowerCase()} con su área, ubicación, criticidad y frecuencia de preventivo.`],
+          ["2", "Registra el trabajo del área", "En REGISTRAR anotas cada falla atendida (con su causa y técnico), cada preventivo ejecutado (con su checklist) y las lecturas."],
+          ["3", "Gestiona con datos", "El TABLERO agrupa por área con su resumen de alertas y prioriza los preventivos por vencer; ANÁLISIS muestra el Pareto de causas y los indicadores de disponibilidad."],
         ].map(([n, t, d]) => (
           <div key={n} style={{ display: "flex", gap: 12, marginBottom: 12, alignItems: "flex-start" }}>
             <div style={{ width: 30, height: 30, borderRadius: 15, background: T.orange, color: "#fff", fontFamily: display, fontWeight: 700, fontSize: 17, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>{n}</div>
@@ -1319,9 +1334,8 @@ function Tablero({ equipos, atenciones, lecturas, observaciones = [], alertasPre
           </div>
         ))}
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 8 }}>
-          <button style={btn(T.orange)} onClick={() => irA("equipos")}>Empezar: agregar equipo</button>
+          <button style={btn(T.orange)} onClick={() => irA("equipos")}>Empezar: agregar {(area?.termino || "equipo").toLowerCase()}</button>
           <button style={btnGhost(T.steel)} onClick={onEjemplo}>Cargar datos de ejemplo (demo)</button>
-          <button style={btn("#141414")} onClick={onReal}>Cargar Programa 2026 · inventario real</button>
         </div>
       </div>
     );
@@ -2376,7 +2390,7 @@ function Jornadas({ equipos, jornadas, onRegistrar, onEliminar, onActualizar }) 
   };
 
   if (!equipos.length)
-    return <p style={{ color: T.inkSoft }}>Primero carga el inventario de equipos (Guía → Cargar Programa 2026, o pestaña Equipos).</p>;
+    return <p style={{ color: T.inkSoft }}>Primero carga tus equipos en la pestaña Equipos.</p>;
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
@@ -3246,8 +3260,8 @@ function Analisis({ equipos, equiposActivos, atenciones, lecturas, jornadas, onE
   if (!equipos.length)
     return (
       <div style={{ background: T.panel, border: `1.5px solid ${T.line}`, borderRadius: 8, padding: 24 }}>
-        <p style={{ fontFamily: display, fontSize: 22, fontWeight: 600, margin: "0 0 8px", textTransform: "uppercase" }}>Sin inventario cargado</p>
-        <p style={{ color: T.inkSoft, margin: 0 }}>Carga los equipos (Guía → Cargar Programa 2026 o pestaña Equipos) para ver el estado del mantenimiento. Las fallas, preventivos y lecturas que registres alimentarán el análisis completo.</p>
+        <p style={{ fontFamily: display, fontSize: 22, fontWeight: 600, margin: "0 0 8px", textTransform: "uppercase" }}>Sin equipos cargados</p>
+        <p style={{ color: T.inkSoft, margin: 0 }}>Carga tus equipos en la pestaña EQUIPOS (o usa el botón de datos de ejemplo en el Tablero) para ver el estado del mantenimiento. Las fallas, preventivos y lecturas que registres alimentarán el análisis completo.</p>
       </div>
     );
 
@@ -3855,7 +3869,7 @@ function Guia({ onVaciar, onReal }) {
       </S>
 
       <S titulo="Cómo empezar (una sola vez)">
-        <Paso n="1" titulo="Levanta el inventario" texto="En EQUIPOS registra cada aire, cava, chiller o bebedero con su área/gerencia, ubicación exacta, tipo de gas, criticidad y frecuencia de preventivo en días. Si no se conoce la fecha del último preventivo, usa una estimada: el sistema empieza a contar desde ahí." />
+        <Paso n="1" titulo="Levanta el inventario" texto="En EQUIPOS registra cada equipo con su área/gerencia, ubicación exacta, criticidad y frecuencia de preventivo en días. Si no se conoce la fecha del último preventivo, usa una estimada: el sistema empieza a contar desde ahí." />
         <Paso n="2" titulo="Define los rangos de temperatura" texto="En los equipos donde la temperatura es crítica (cavas, neveras, aires de precisión), define el rango objetivo en la ficha — así el sistema podrá avisar cuando una lectura salga de rango." />
         <Paso n="3" titulo="Registra el trabajo diario" texto="Desde ese momento, cada falla atendida, cada preventivo ejecutado y cada lectura de temperatura se anota en REGISTRAR. Con eso, el sistema hace el resto solo." />
       </S>
@@ -3976,9 +3990,9 @@ function Guia({ onVaciar, onReal }) {
       </S>
 
       <S titulo="Rutina recomendada del área">
-        <Paso n="1" titulo="Cada día" texto="Registrar las atenciones ejecutadas (con su técnico) el mismo día. Revisar el tablero: amarillos se planifican, rojos se ejecutan, temperaturas fuera de rango se inspeccionan." />
-        <Paso n="2" titulo="En cada ronda" texto="Tomar lecturas de temperatura de los equipos críticos (cavas, precisión) y registrarlas — toma segundos y es la alerta más temprana que existe." />
-        <Paso n="3" titulo="Cada semana" texto="Revisar ANÁLISIS: la causa dominante del Pareto y el mayor consumidor de gas definen las acciones de mejora de la semana." />
+        <Paso n="1" titulo="Cada día" texto="Registrar las atenciones ejecutadas (con su técnico) el mismo día. Revisar el tablero: amarillos se planifican, rojos se ejecutan, lecturas fuera de rango se inspeccionan." />
+        <Paso n="2" titulo="En cada ronda" texto="Tomar lecturas de los equipos críticos y registrarlas — toma segundos y es la alerta más temprana que existe." />
+        <Paso n="3" titulo="Cada semana" texto="Revisar ANÁLISIS: la causa dominante del Pareto y los mayores consumos definen las acciones de mejora de la semana." />
         <Paso n="4" titulo="Cada mes" texto="Presentar a la supervisión el resumen del área y los indicadores de confiabilidad (disponibilidad, MTBF, MTTR y equipos reincidentes), que salen listos del sistema y justifican las decisiones de reemplazo o intervención." />
       </S>
 
@@ -3989,13 +4003,11 @@ function Guia({ onVaciar, onReal }) {
           estado inicial. Útil para reiniciar una demostración o empezar el levantamiento real desde cero.
         </p>
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-          <button style={btn("#141414", true)} onClick={onReal}>Cargar Programa 2026 · inventario real</button>
           <button style={btnGhost(T.danger)} onClick={onVaciar}>Vaciar todos los datos</button>
         </div>
         <p style={{ fontSize: 12, color: T.inkSoft, margin: "8px 0 0" }}>
-          "Cargar Programa 2026" <strong>reemplaza TODO</strong> por los equipos del programa FERRO-5479 del taller
-          (pide confirmación). ⚠ Una vez que ya tengas tu inventario real cargado, no lo uses: borraría los equipos
-          que hayas agregado y su historial. Para <strong>añadir</strong> equipos sin borrar nada, usa el formulario
+          ⚠ "Vaciar todos los datos" borra todos los equipos, atenciones y lecturas de la cuenta (en la nube y en este
+          dispositivo) y no se puede deshacer. Para <strong>añadir</strong> equipos sin borrar nada, usa el formulario
           "Nuevo equipo" en la pestaña EQUIPOS.
         </p>
       </section>
@@ -4240,7 +4252,7 @@ function Inventario({ recursos = [], onCrear, onAjustar, onEditar, onEliminar, p
   const [editId, setEditId] = useState(null);
   const [f, setF] = useState(vacio);
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
-  const botonStock = { width: 32, height: 32, borderRadius: 7, border: `1px solid ${T.line}`, background: T.inpbg, color: T.ink, fontSize: 18, fontWeight: 700, cursor: "pointer", lineHeight: 1 };
+  const botonStock = { width: 32, height: 32, borderRadius: 7, border: "none", background: T.orange, color: "#141414", fontSize: 19, fontWeight: 800, cursor: "pointer", lineHeight: 1, display: "flex", alignItems: "center", justifyContent: "center" };
   const estado = (r) => {
     const c = +r.cantidad || 0, m = +r.minimo || 0;
     if (c <= 0) return { t: "Agotado", bg: T.danger, fg: "#fff" };
@@ -4387,9 +4399,9 @@ function Areas({ areas = [], activa, onCrear, onActualizar, onEliminar, onSelecc
             <div style={{ fontFamily: display, fontWeight: 800, fontSize: 13, color: "#8A5E0C", textTransform: "uppercase", letterSpacing: "0.03em" }}>Personaliza tu área (opcional)</div>
             <div style={{ fontSize: 11.5, color: T.inkSoft, margin: "3px 0 10px" }}>Una por línea. Si lo dejas vacío, se usa una lista básica. (Refrigeración ya trae las suyas.)</div>
             <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-              <Field label={`Tipos de ${(f.termino || "equipo").toLowerCase()}`}><textarea style={txtArea} value={(f.tipos || []).join("\n")} onChange={(e) => set("tipos", e.target.value.split("\n"))} placeholder={"Camión\nMontacargas\nGrúa"} /></Field>
-              <Field label="Tareas del preventivo (checklist)"><textarea style={txtArea} value={(f.tareas || []).join("\n")} onChange={(e) => set("tareas", e.target.value.split("\n"))} placeholder={"Cambio de aceite y filtro\nRevisar frenos\nRevisar niveles"} /></Field>
-              <Field label="Causas de falla comunes"><textarea style={txtArea} value={(f.causas || []).join("\n")} onChange={(e) => set("causas", e.target.value.split("\n"))} placeholder={"Falla de motor\nSistema eléctrico\nFrenos"} /></Field>
+              <Field label={`Tipos de ${(f.termino || "equipo").toLowerCase()}`}><textarea style={txtArea} value={(f.tipos || []).join("\n")} onChange={(e) => set("tipos", e.target.value.split("\n"))} placeholder={"Bomba\nCompresor\nMotor"} /></Field>
+              <Field label="Tareas del preventivo (checklist)"><textarea style={txtArea} value={(f.tareas || []).join("\n")} onChange={(e) => set("tareas", e.target.value.split("\n"))} placeholder={"Inspección general\nLimpieza\nLubricación y ajustes"} /></Field>
+              <Field label="Causas de falla comunes"><textarea style={txtArea} value={(f.causas || []).join("\n")} onChange={(e) => set("causas", e.target.value.split("\n"))} placeholder={"Falla eléctrica\nDesgaste mecánico\nSobrecalentamiento"} /></Field>
             </div>
           </div>
           <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", marginTop: 14 }}>
