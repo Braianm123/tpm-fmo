@@ -128,6 +128,7 @@ const deAreaDB = (r) => ({
   id: r.id, nombre: r.nombre, termino: r.termino || "Equipo", mide: r.mide || "", unidad: r.unidad || "",
   objMin: r.obj_min == null ? "" : String(r.obj_min), objMax: r.obj_max == null ? "" : String(r.obj_max),
   usaRefrigerante: !!r.usa_refrigerante, usaInstalados: !!r.usa_instalados, usaInventario: !!r.usa_inventario,
+  usaConsumible: !!r.usa_consumible, consumibleNombre: r.consumible_nombre || "", consumibleUnidad: r.consumible_unidad || "",
   orden: r.orden || 0,
 });
 const aAreaDB = (a, orgId) => ({
@@ -136,8 +137,14 @@ const aAreaDB = (a, orgId) => ({
   obj_min: a.objMin === "" || a.objMin == null ? null : +a.objMin,
   obj_max: a.objMax === "" || a.objMax == null ? null : +a.objMax,
   usa_refrigerante: !!a.usaRefrigerante, usa_instalados: !!a.usaInstalados, usa_inventario: !!a.usaInventario,
+  usa_consumible: !!a.usaConsumible, consumible_nombre: a.consumibleNombre || null, consumible_unidad: a.consumibleUnidad || null,
   orden: +a.orden || 0,
 });
+const unidadConsumo = (area) => (!area || area.usaRefrigerante) ? "kg de gas" : (area.consumibleUnidad ? area.consumibleUnidad + " de " + (area.consumibleNombre || "consumible") : (area.consumibleNombre || "consumible"));
+
+/* inventario de recursos (stock) */
+const deRecursoDB = (r) => ({ id: r.id, areaId: r.area_id || null, nombre: r.nombre, cantidad: +r.cantidad || 0, minimo: +r.minimo || 0, unidad: r.unidad || "", creado: r.creado });
+const aRecursoDB = (x, orgId) => ({ id: x.id, org_id: orgId || undefined, area_id: x.areaId || null, nombre: x.nombre, cantidad: +x.cantidad || 0, minimo: +x.minimo || 0, unidad: x.unidad || null });
 
 const TIPOS_EQUIPO = ["Split", "A/A ventana", "Central / compacto", "Aire de precisión", "Cava / cuarto frío", "Chiller", "Nevera / congelador", "Bebedero", "Otro"];
 const CRITICIDAD = ["A", "B", "C"];
@@ -373,6 +380,7 @@ export default function TPMFMO() {
   const [ordenes, setOrdenes] = useState([]);
   const [amef, setAmef] = useState({});
   const [areas, setAreas] = useState([]); /* áreas de trabajo de la empresa */
+  const [recursos, setRecursos] = useState([]); /* inventario de recursos por área */
   const [areaActiva, setAreaActiva] = useState(() => { try { return localStorage.getItem("tpm-fmo-area") || null; } catch (e) { return null; } });
   const [miembros, setMiembros] = useState([]); /* perfiles de la empresa (gestión de usuarios) */
   const [invitaciones, setInvitaciones] = useState([]); /* invitaciones pendientes */
@@ -499,6 +507,10 @@ export default function TPMFMO() {
           if (!ar.error && ar.data) { const lista = ar.data.map(deAreaDB); setAreas(lista); if (lista.length && (!areaActiva || !lista.some((x) => x.id === areaActiva))) { setAreaActiva(lista[0].id); try { localStorage.setItem("tpm-fmo-area", lista[0].id); } catch (e) {} } }
         } catch (e6) { /* tabla areas aún no creada (multi-área sin activar) */ }
         try {
+          const rc = await supabase.from("recursos").select("*").order("nombre");
+          if (!rc.error && rc.data) setRecursos(rc.data.map(deRecursoDB));
+        } catch (e7) { /* tabla recursos aún no creada (inventario sin activar) */ }
+        try {
           const pf = await supabase.from("perfiles").select("rol,org_id,nombre").eq("id", usuario.id).maybeSingle();
           if (!pf.error && pf.data) { const p = { rol: pf.data.rol, orgId: pf.data.org_id, nombre: pf.data.nombre }; setPerfil(p); try { localStorage.setItem("tpm-fmo-perfil", JSON.stringify(p)); } catch (e6) {} }
         } catch (e6) { /* perfil aún no disponible */ }
@@ -523,7 +535,7 @@ export default function TPMFMO() {
 
   /* ---- gestión de usuarios: cargar al abrir la pestaña (solo admin) ---- */
   useEffect(() => { if (tab === "usuarios" && perfil?.rol === "admin") cargarUsuarios(); }, [tab]);
-  useEffect(() => { if (tab === "aires" && area && !area.usaInstalados) setTab("tablero"); }, [areaActiva]);
+  useEffect(() => { if (tab === "aires" && area && !area.usaInstalados) setTab("tablero"); if (tab === "inventario" && area && !area.usaInventario) setTab("tablero"); }, [areaActiva]);
 
   const notificar = (m) => { setAviso(m); setTimeout(() => setAviso(null), 2600); };
 
@@ -785,7 +797,7 @@ export default function TPMFMO() {
     try { localStorage.removeItem("tpm-fmo-perfil"); } catch (e) {}
     try { await supabase.auth.signOut(); } catch (e) { /* sin conexión */ }
     setUsuario(null); setPerfil(null);
-    setEquipos([]); setAtenciones([]); setLecturas([]); setJornadas([]); setAires([]); setObservaciones([]); setOrdenes([]); setAmef({}); setAreas([]); setTab("tablero");
+    setEquipos([]); setAtenciones([]); setLecturas([]); setJornadas([]); setAires([]); setObservaciones([]); setOrdenes([]); setAmef({}); setAreas([]); setRecursos([]); setTab("tablero");
   };
 
   /* ---- filtrado por área activa (multi-área) ---- */
@@ -801,6 +813,7 @@ export default function TPMFMO() {
   const ordenesF = useMemo(() => ordenes.filter((o) => enArea(o.areaId)), [ordenes, areaActiva, hayAreas]);
   const jornadasF = useMemo(() => jornadas.filter((j) => enArea(j.areaId)), [jornadas, areaActiva, hayAreas]);
   const airesF = useMemo(() => aires.filter((x) => enArea(x.areaId)), [aires, areaActiva, hayAreas]);
+  const recursosF = useMemo(() => recursos.filter((r) => enArea(r.areaId)), [recursos, areaActiva, hayAreas]);
 
   const equiposActivos = useMemo(() => equiposF.filter((e) => e.estado !== "retirado"), [equiposF]);
   const alertasPrev = useMemo(
@@ -915,6 +928,40 @@ export default function TPMFMO() {
     });
   };
 
+  /* ---- inventario de recursos ---- */
+  const crearRecurso = async (x) => {
+    try {
+      const payload = aRecursoDB({ ...x, id: uid(), areaId: areaActiva }, perfil?.orgId);
+      const q = await supabase.from("recursos").insert(payload).select().single();
+      if (q.error) throw q.error;
+      setRecursos((xs) => [...xs, deRecursoDB(q.data)]);
+      notificar("Recurso agregado");
+    } catch (e) { notificar("No se pudo agregar el recurso"); }
+  };
+  const actualizarRecurso = async (id, cambios) => {
+    try {
+      const actual = recursos.find((x) => x.id === id) || {};
+      const merged = { ...actual, ...cambios, id };
+      setRecursos((xs) => xs.map((x) => (x.id === id ? merged : x)));
+      const q = await supabase.from("recursos").update(aRecursoDB(merged, perfil?.orgId)).eq("id", id);
+      if (q.error) throw q.error;
+    } catch (e) { notificar("No se pudo actualizar el recurso"); }
+  };
+  const ajustarStock = (id, delta) => {
+    const r = recursos.find((x) => x.id === id); if (!r) return;
+    actualizarRecurso(id, { cantidad: Math.max(0, (+r.cantidad || 0) + delta) });
+  };
+  const eliminarRecurso = (id) => {
+    pedirConfirmacion("¿Eliminar este recurso del inventario?", async () => {
+      try {
+        const q = await supabase.from("recursos").delete().eq("id", id);
+        if (q.error) throw q.error;
+        setRecursos((xs) => xs.filter((x) => x.id !== id));
+        notificar("Recurso eliminado");
+      } catch (e) { notificar("No se pudo eliminar el recurso"); }
+    });
+  };
+
   const renombrarMiembro = async (id, nombre) => {
     const n = (nombre || "").trim();
     if (!n) { notificar("Escribe un nombre"); return; }
@@ -954,7 +1001,8 @@ export default function TPMFMO() {
   };
 
   const muestraInstalados = !area || area.usaInstalados;
-  const tabs = [["tablero", "Tablero"], ["ordenes", "Órdenes"], ["equipos", "Equipos"], ["atencion", "Registrar"], ["jornadas", "Jornadas"], ...(muestraInstalados ? [["aires", "Equipos instalados"]] : []), ["diario", "Diario"], ["analisis", "Análisis"], ...(permisos.admin ? [["usuarios", "Usuarios"], ["areas", "Áreas"]] : []), ["guia", "Guía"]];
+  const muestraInventario = !!(area && area.usaInventario);
+  const tabs = [["tablero", "Tablero"], ["ordenes", "Órdenes"], ["equipos", "Equipos"], ["atencion", "Registrar"], ["jornadas", "Jornadas"], ...(muestraInstalados ? [["aires", "Equipos instalados"]] : []), ...(muestraInventario ? [["inventario", "Inventario"]] : []), ["diario", "Diario"], ["analisis", "Análisis"], ...(permisos.admin ? [["usuarios", "Usuarios"], ["areas", "Áreas"]] : []), ["guia", "Guía"]];
 
   if (!supabase) return <PantallaMensaje titulo="Falta configurar" texto="Abre src/App.jsx y pega el Project URL y la anon key del proyecto de Supabase en las dos líneas marcadas al inicio del archivo." />;
   if (!autListo) return <PantallaMensaje titulo="MANTTA" texto="Iniciando…" />;
@@ -1065,6 +1113,7 @@ export default function TPMFMO() {
         {tab === "atencion" && <Registrar equipos={equiposF} onAtencion={registrarAtencion} onLectura={registrarLectura} preseleccion={preseleccion} onObservacion={agregarObservacion} editar={editAtencion} onActualizar={actualizarAtencion} onCancelEdit={() => setEditAtencion(null)} area={area} />}
         {tab === "jornadas" && <Jornadas equipos={equiposF} jornadas={jornadasF} onRegistrar={registrarJornada} onEliminar={eliminarJornada} onActualizar={actualizarJornada} />}
         {tab === "aires" && <AiresMontados aires={airesF} onRegistrar={registrarAire} onEliminar={eliminarAire} onAlPlan={aireAlPlan} onActualizar={actualizarAire} />}
+        {tab === "inventario" && <Inventario recursos={recursosF} onCrear={crearRecurso} onAjustar={ajustarStock} onEditar={actualizarRecurso} onEliminar={eliminarRecurso} puede={permisos.equipos} area={area} />}
         {tab === "diario" && <Diario equipos={equiposF} atenciones={atencionesF} lecturas={lecturasF} jornadas={jornadasF} aires={airesF} />}
         {tab === "analisis" && <Analisis equipos={equiposF} equiposActivos={equiposActivos} atenciones={atencionesF} lecturas={lecturasF} jornadas={jornadasF} onEliminar={eliminarAtencion} onEditar={pedirEditarAtencion} amef={amef} onAmef={guardarAmef} area={area} />}
         {tab === "usuarios" && permisos.admin && <Usuarios miembros={miembros} invitaciones={invitaciones} yoId={usuario.id} onRol={cambiarRolMiembro} onQuitar={quitarMiembro} onInvitar={invitarUsuario} onCancelar={cancelarInvitacion} onRenombrar={renombrarMiembro} />}
@@ -1826,7 +1875,7 @@ function Equipos({ equipos, atenciones, lecturas, observaciones = [], foco, onAg
                                         : a.tipo === "revision"
                                         ? (a.causa || "Revisión / ajuste")
                                         : (a.causa || "Falla") + (a.horasFuera ? ` · ${a.horasFuera} h fuera de servicio` : "")}
-                                      {a.kgGas > 0 ? ` · ${a.kgGas} kg de gas` : ""}{a.presion > 0 ? ` · ${a.presion} psi` : ""}{a.tecnico ? ` · ${a.tecnico}` : ""}
+                                      {a.kgGas > 0 ? ` · ${a.kgGas} ${unidadConsumo(area)}` : ""}{a.presion > 0 ? ` · ${a.presion} psi` : ""}{a.tecnico ? ` · ${a.tecnico}` : ""}
                                       {a.nota && <div style={{ color: T.inkSoft }}>{a.nota}</div>}
                                       {a.repuestos && a.repuestos.length > 0 && <div style={{ color: T.steel, fontSize: 12.5 }}>Repuestos: {a.repuestos.join(", ")}</div>}
                                     </span>
@@ -1906,6 +1955,10 @@ function Equipos({ equipos, atenciones, lecturas, observaciones = [], foco, onAg
 function Registrar({ equipos, onAtencion, onLectura, preseleccion, onObservacion, editar, onActualizar, onCancelEdit, area }) {
   const uMed = area?.unidad || "°C";
   const lMed = area?.mide || "Temperatura";
+  const usaRefReg = !area || area.usaRefrigerante;
+  const usaConsReg = !!(area && area.usaConsumible);
+  const muestraConsumo = usaRefReg || usaConsReg;
+  const labelConsumo = usaRefReg ? "Refrigerante cargado (kg)" : `${area?.consumibleNombre || "Consumible"} usado${area?.consumibleUnidad ? " (" + area.consumibleUnidad + ")" : ""}`;
   const [modo, setModo] = useState("correctiva");
   const [f, setF] = useState({ equipoId: "", fecha: hoy(), causa: "", horasFuera: "", kgGas: "", presion: "", tecnico: "", nota: "", valor: "" });
   const [checks, setChecks] = useState({});
@@ -2100,13 +2153,13 @@ function Registrar({ equipos, onAtencion, onLectura, preseleccion, onObservacion
             </Field>
           )}
 
-          {(esFalla || esPrev) && (
-            <Field label="Refrigerante cargado (kg)" ayuda="Si se recargó gas, anota los kilos. El sistema acumula el consumo por equipo: un equipo que pide gas todos los meses tiene una fuga crónica — dato clave para justificar su reparación de fondo o reemplazo.">
+          {(esFalla || esPrev) && muestraConsumo && (
+            <Field label={labelConsumo} ayuda={usaRefReg ? "Si se recargó gas, anota los kilos. El sistema acumula el consumo por equipo: un equipo que pide gas todos los meses tiene una fuga crónica — dato clave para justificar su reparación de fondo o reemplazo." : "Cuánto de este consumible se usó en esta atención. El sistema acumula el total por equipo y por área."}>
               <input style={inputStyle} type="number" min="0" step="0.1" value={f.kgGas} onChange={set("kgGas")} placeholder="0" />
             </Field>
           )}
 
-          {(esFalla || esPrev) && (
+          {(esFalla || esPrev) && usaRefReg && (
             <Field label="Presión final (psi)" ayuda="Presión a la que quedó el sistema tras la atención (lectura de diagnóstico). Es distinta de los kilos de gas: los kg son la cantidad cargada; los psi son la presión de operación. Opcional.">
               <input style={inputStyle} type="number" min="0" step="1" value={f.presion} onChange={set("presion")} placeholder="Ej: 110" />
             </Field>
@@ -2919,7 +2972,13 @@ function EstadoMantenimiento({ equipos, atenciones, lecturas, jornadas }) {
 }
 
 /* ============================================================ ANÁLISIS */
-function Analisis({ equipos, equiposActivos, atenciones, lecturas, jornadas, onEliminar, onEditar, amef = {}, onAmef = () => {} }) {
+function Analisis({ equipos, equiposActivos, atenciones, lecturas, jornadas, onEliminar, onEditar, amef = {}, onAmef = () => {}, area }) {
+  const usaRefReg = !area || area.usaRefrigerante;
+  const usaConsReg = !!(area && area.usaConsumible);
+  const consNom = area?.consumibleNombre || "Consumible";
+  const consUni = area?.consumibleUnidad || "";
+  const kpiConsLabel = usaRefReg ? "Refrigerante consumido" : `${consNom} usado`;
+  const kpiConsUnidad = usaRefReg ? " kg" : (consUni ? " " + consUni : "");
   const eqAct = equiposActivos || equipos;
   const nombre = (id) => equipos.find((e) => e.id === id)?.nombre || "—";
   const areaEq = (id) => { const e = equipos.find((x) => x.id === id); return e ? gerenciaDe(e) : "—"; };
@@ -3237,7 +3296,9 @@ function Analisis({ equipos, equiposActivos, atenciones, lecturas, jornadas, onE
           <KPI etiqueta="Fallas registradas" valor={fallas.length} color={fallas.length > 0 ? T.danger : T.ok} detalle={`${preventivas.length} preventivo${preventivas.length === 1 ? "" : "s"} ejecutado${preventivas.length === 1 ? "" : "s"}`} />
           <KPI etiqueta="Horas fuera de servicio" valor={fmt(horasFueraTotal) + " h"} color={T.orange} detalle={"por fallas · " + etiquetaPeriodo} />
           <KPI etiqueta="Disponibilidad promedio" valor={pct(dispProm)} color={colorDisp(dispProm)} detalle="parque completo · 90 días" />
-          <KPI etiqueta="Refrigerante consumido" valor={fmt(gasTotal, 2) + " kg"} color={gasTotal > 0 ? "#9A7503" : T.ink} detalle={`${etiquetaPeriodo} · ${consumoGas.reduce((s, c) => s + c.recargas, 0)} recarga${consumoGas.reduce((s, c) => s + c.recargas, 0) === 1 ? "" : "s"}`} />
+          {(usaRefReg || usaConsReg) && (
+            <KPI etiqueta={kpiConsLabel} valor={fmt(gasTotal, 2) + kpiConsUnidad} color={gasTotal > 0 ? "#9A7503" : T.ink} detalle={`${etiquetaPeriodo} · ${consumoGas.reduce((s, c) => s + c.recargas, 0)} ${usaRefReg ? "recarga" : "registro"}${consumoGas.reduce((s, c) => s + c.recargas, 0) === 1 ? "" : "s"}`} />
+          )}
         </div>
       </section>
 
@@ -3548,7 +3609,7 @@ function Analisis({ equipos, equiposActivos, atenciones, lecturas, jornadas, onE
               <span style={{ color: a.tipo === "correctiva" ? T.danger : T.ok, fontWeight: 600 }}>{a.tipo === "correctiva" ? "CORRECTIVO" : "PREVENTIVO"}</span>
               {a.tecnico && <span style={{ fontFamily: mono, color: T.inkSoft }}> · {a.tecnico}</span>}
               {a.tipo === "correctiva" && <span style={{ fontFamily: mono, color: T.inkSoft }}> · {a.causa} · {fmt(+a.horasFuera)} h fuera</span>}
-              {+a.kgGas > 0 && <span style={{ fontFamily: mono, color: "#9A7503" }}> · {fmt(+a.kgGas, 2)} kg de gas</span>}
+              {+a.kgGas > 0 && <span style={{ fontFamily: mono, color: "#9A7503" }}> · {fmt(+a.kgGas, 2)} {unidadConsumo(area)}</span>}
               {a.tipo === "preventiva" && a.tareas && a.tareas.length > 0 && (
                 <div style={{ color: T.inkSoft, marginTop: 3 }}>✓ {a.tareas.length} tarea{a.tareas.length === 1 ? "" : "s"} del checklist: {a.tareas.join(" · ")}</div>
               )}
@@ -4165,13 +4226,100 @@ function NuevaClave({ tema = "auto", onListo }) {
   );
 }
 
+function Inventario({ recursos = [], onCrear, onAjustar, onEditar, onEliminar, puede = true, area }) {
+  const vacio = { nombre: "", cantidad: "", minimo: "", unidad: "" };
+  const [nuevo, setNuevo] = useState(false);
+  const [editId, setEditId] = useState(null);
+  const [f, setF] = useState(vacio);
+  const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
+  const botonStock = { width: 32, height: 32, borderRadius: 7, border: `1px solid ${T.line}`, background: T.inpbg, color: T.ink, fontSize: 18, fontWeight: 700, cursor: "pointer", lineHeight: 1 };
+  const estado = (r) => {
+    const c = +r.cantidad || 0, m = +r.minimo || 0;
+    if (c <= 0) return { t: "Agotado", bg: T.danger, fg: "#fff" };
+    if (c <= m) return { t: "Bajo stock", bg: T.warn, fg: "#141414" };
+    return { t: "En stock", bg: T.ok, fg: "#fff" };
+  };
+  const bajos = recursos.filter((r) => (+r.cantidad || 0) <= (+r.minimo || 0));
+  const ordenados = recursos.slice().sort((a, b) => {
+    const pa = (+a.cantidad || 0) <= (+a.minimo || 0) ? 0 : 1;
+    const pb = (+b.cantidad || 0) <= (+b.minimo || 0) ? 0 : 1;
+    return pa - pb || String(a.nombre).localeCompare(String(b.nombre));
+  });
+  const abrirNuevo = () => { setF(vacio); setEditId(null); setNuevo(true); };
+  const abrirEditar = (r) => { setF({ nombre: r.nombre || "", cantidad: String(r.cantidad ?? ""), minimo: String(r.minimo ?? ""), unidad: r.unidad || "" }); setEditId(r.id); setNuevo(true); };
+  const guardar = () => {
+    if (!f.nombre.trim()) return;
+    const datos = { nombre: f.nombre.trim(), cantidad: f.cantidad === "" ? 0 : +f.cantidad, minimo: f.minimo === "" ? 0 : +f.minimo, unidad: f.unidad.trim() };
+    if (editId) onEditar(editId, datos); else onCrear(datos);
+    setNuevo(false); setEditId(null); setF(vacio);
+  };
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+      <div>
+        <h2 style={h2Style}>Inventario de recursos</h2>
+        <p style={{ fontSize: 13, color: T.inkSoft, margin: "0 0 4px", maxWidth: "72ch", lineHeight: 1.5 }}>Stock de repuestos y materiales del área. Usa − y + para registrar salidas y entradas.</p>
+      </div>
+
+      {bajos.length > 0 && (
+        <div style={{ background: T.warnbg, border: `1px solid ${T.warn}`, borderRadius: 9, padding: "10px 14px", fontSize: 13, color: T.ink }}>
+          ⚠ {bajos.length} recurso{bajos.length === 1 ? "" : "s"} en bajo stock o agotado{bajos.length === 1 ? "" : "s"}.
+        </div>
+      )}
+
+      <section style={{ background: T.panel, border: `1.5px solid ${T.line}`, borderRadius: 12, overflow: "hidden" }}>
+        <div style={{ display: "flex", alignItems: "center", padding: "12px 16px", borderBottom: `1px solid ${T.line}` }}>
+          <span style={{ fontFamily: display, fontWeight: 700, fontSize: 16, textTransform: "uppercase", letterSpacing: "0.03em" }}>Stock de recursos</span>
+          {puede && <button onClick={abrirNuevo} style={{ marginLeft: "auto", ...btn(T.orange, true) }}>+ Nuevo recurso</button>}
+        </div>
+        {recursos.length === 0 && <div style={{ padding: 16, fontSize: 13, color: T.inkSoft }}>Aún no hay recursos. Agrega el primero con "+ Nuevo recurso".</div>}
+        {ordenados.map((r) => {
+          const e = estado(r);
+          return (
+            <div key={r.id} style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 16px", borderBottom: `1px solid ${T.soft2}`, flexWrap: "wrap" }}>
+              <div style={{ flex: 1, minWidth: 150 }}>
+                <div style={{ fontWeight: 600, fontSize: 14 }}>{r.nombre}</div>
+                <div style={{ fontFamily: mono, fontSize: 12, color: T.inkSoft, marginTop: 2 }}>{fmt(+r.cantidad || 0)} / mín {fmt(+r.minimo || 0)}{r.unidad ? " " + r.unidad : ""}</div>
+              </div>
+              <span style={{ fontFamily: display, fontWeight: 700, fontSize: 10.5, textTransform: "uppercase", padding: "3px 10px", borderRadius: 10, background: e.bg, color: e.fg }}>{e.t}</span>
+              {puede && (
+                <div style={{ display: "flex", gap: 6 }}>
+                  <button onClick={() => onAjustar(r.id, -1)} style={botonStock} aria-label="Restar uno">−</button>
+                  <button onClick={() => onAjustar(r.id, 1)} style={botonStock} aria-label="Sumar uno">+</button>
+                </div>
+              )}
+              {puede && <button onClick={() => abrirEditar(r)} style={btnGhost(T.steel)}>Editar</button>}
+              {puede && <button onClick={() => onEliminar(r.id)} style={btnGhost(T.danger)}>Eliminar</button>}
+            </div>
+          );
+        })}
+      </section>
+
+      {nuevo && puede && (
+        <section style={{ background: T.panel, border: `1.5px solid ${T.line}`, borderTop: `3px solid ${T.orange}`, borderRadius: 12, padding: 16 }}>
+          <strong style={{ fontFamily: display, fontSize: 16, textTransform: "uppercase", letterSpacing: "0.03em" }}>{editId ? "Editar recurso" : "Nuevo recurso"}</strong>
+          <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 12 }}>
+            <Field label="Nombre del recurso" ancho={220}><input value={f.nombre} onChange={(e) => set("nombre", e.target.value)} placeholder="Aceite 15W-40" style={inputStyle} /></Field>
+            <Field label="Cantidad actual" ancho={130}><input type="number" min="0" step="0.1" value={f.cantidad} onChange={(e) => set("cantidad", e.target.value)} placeholder="0" style={inputStyle} /></Field>
+            <Field label="Stock mínimo" ancho={130}><input type="number" min="0" step="0.1" value={f.minimo} onChange={(e) => set("minimo", e.target.value)} placeholder="0" style={inputStyle} /></Field>
+            <Field label="Unidad" ancho={120}><input value={f.unidad} onChange={(e) => set("unidad", e.target.value)} placeholder="litros, uds…" style={inputStyle} /></Field>
+          </div>
+          <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", marginTop: 14 }}>
+            <button onClick={() => { setNuevo(false); setEditId(null); }} style={btnGhost(T.inkSoft)}>Cancelar</button>
+            <button onClick={guardar} style={btn(T.orange)}>{editId ? "Guardar" : "Agregar"}</button>
+          </div>
+        </section>
+      )}
+    </div>
+  );
+}
+
 function Areas({ areas = [], activa, onCrear, onActualizar, onEliminar, onSeleccionar }) {
-  const vacio = { nombre: "", termino: "Equipo", mide: "", unidad: "", objMin: "", objMax: "", usaRefrigerante: false, usaInstalados: false, usaInventario: false };
+  const vacio = { nombre: "", termino: "Equipo", mide: "", unidad: "", objMin: "", objMax: "", usaRefrigerante: false, usaInstalados: false, usaInventario: false, usaConsumible: false, consumibleNombre: "", consumibleUnidad: "" };
   const [modo, setModo] = useState(null); /* null | "new" | id */
   const [f, setF] = useState(vacio);
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
   const abrirNueva = () => { setF(vacio); setModo("new"); };
-  const abrirEditar = (a) => { setF({ nombre: a.nombre || "", termino: a.termino || "Equipo", mide: a.mide || "", unidad: a.unidad || "", objMin: a.objMin || "", objMax: a.objMax || "", usaRefrigerante: !!a.usaRefrigerante, usaInstalados: !!a.usaInstalados, usaInventario: !!a.usaInventario }); setModo(a.id); };
+  const abrirEditar = (a) => { setF({ nombre: a.nombre || "", termino: a.termino || "Equipo", mide: a.mide || "", unidad: a.unidad || "", objMin: a.objMin || "", objMax: a.objMax || "", usaRefrigerante: !!a.usaRefrigerante, usaInstalados: !!a.usaInstalados, usaInventario: !!a.usaInventario, usaConsumible: !!a.usaConsumible, consumibleNombre: a.consumibleNombre || "", consumibleUnidad: a.consumibleUnidad || "" }); setModo(a.id); };
   const guardar = () => { if (!f.nombre.trim()) return; if (modo === "new") onCrear(f); else onActualizar(modo, f); setModo(null); };
   const chk = (k, label) => (
     <label style={{ display: "flex", alignItems: "center", gap: 9, cursor: "pointer", fontSize: 13.5, color: T.ink }}>
@@ -4196,7 +4344,7 @@ function Areas({ areas = [], activa, onCrear, onActualizar, onEliminar, onSelecc
           <div key={a.id} style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 16px", borderBottom: `1px solid ${T.soft2}`, flexWrap: "wrap" }}>
             <div style={{ flex: 1, minWidth: 180 }}>
               <div style={{ fontWeight: 600, fontSize: 14, display: "flex", alignItems: "center", gap: 8 }}>{a.nombre}{a.id === activa && <span style={{ fontFamily: display, fontWeight: 700, fontSize: 10.5, textTransform: "uppercase", padding: "2px 8px", borderRadius: 5, background: "rgba(255,184,0,0.16)", color: T.orange }}>Activa</span>}</div>
-              <div style={{ fontFamily: mono, fontSize: 12, color: T.inkSoft, marginTop: 2 }}>{a.termino}{a.mide ? ` · mide ${a.mide}${a.unidad ? " (" + a.unidad + ")" : ""}` : " · sin medición"}{a.usaRefrigerante ? " · refrigerante" : ""}{a.usaInventario ? " · inventario" : ""}</div>
+              <div style={{ fontFamily: mono, fontSize: 12, color: T.inkSoft, marginTop: 2 }}>{a.termino}{a.mide ? ` · mide ${a.mide}${a.unidad ? " (" + a.unidad + ")" : ""}` : " · sin medición"}{a.usaConsumible ? ` · ${a.consumibleNombre || "consumible"}` : ""}{a.usaInventario ? " · inventario" : ""}</div>
             </div>
             {a.id !== activa && <button onClick={() => onSeleccionar(a.id)} style={btnGhost(T.frio)}>Usar</button>}
             <button onClick={() => abrirEditar(a)} style={btnGhost(T.steel)}>Editar</button>
@@ -4211,15 +4359,19 @@ function Areas({ areas = [], activa, onCrear, onActualizar, onEliminar, onSelecc
           <p style={{ fontSize: 12.5, color: T.inkSoft, margin: "4px 0 12px" }}>Define cómo trabaja esta área. La app adapta los módulos a esto.</p>
           <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
             <Field label="Nombre del área" ancho={220}><input value={f.nombre} onChange={(e) => set("nombre", e.target.value)} placeholder="Refrigeración" style={inputStyle} /></Field>
-            <Field label="¿Cómo llamas a cada equipo?" ancho={200}><input value={f.termino} onChange={(e) => set("termino", e.target.value)} placeholder="Equipo" style={inputStyle} /></Field>
-            <Field label="¿Qué mide?" ancho={170}><input value={f.mide} onChange={(e) => set("mide", e.target.value)} placeholder="Temperatura" style={inputStyle} /></Field>
+            <Field label="¿Cómo llamas a lo que mantienes?" ancho={220}><input value={f.termino} onChange={(e) => set("termino", e.target.value)} placeholder="Equipo" style={inputStyle} /></Field>
+            <Field label="¿Qué mides?" ancho={170}><input value={f.mide} onChange={(e) => set("mide", e.target.value)} placeholder="Temperatura" style={inputStyle} /></Field>
             <Field label="Unidad" ancho={110}><input value={f.unidad} onChange={(e) => set("unidad", e.target.value)} placeholder="°C" style={inputStyle} /></Field>
-            <Field label="Rango mín." ancho={110}><input value={f.objMin} onChange={(e) => set("objMin", e.target.value)} placeholder="2" style={inputStyle} /></Field>
-            <Field label="Rango máx." ancho={110}><input value={f.objMax} onChange={(e) => set("objMax", e.target.value)} placeholder="8" style={inputStyle} /></Field>
           </div>
           <div style={{ display: "flex", flexDirection: "column", gap: 10, margin: "14px 0" }}>
-            {chk("usaRefrigerante", "Lleva control de refrigerante")}
-            {chk("usaInstalados", "Usa módulo de equipos instalados")}
+            {chk("usaConsumible", "¿Llevas control de un consumible?")}
+            {f.usaConsumible && (
+              <div style={{ display: "flex", gap: 12, flexWrap: "wrap", padding: 12, background: T.warnbg, border: `1px solid ${T.orange}`, borderRadius: 8 }}>
+                <Field label="Nombre del consumible" ancho={200}><input value={f.consumibleNombre} onChange={(e) => set("consumibleNombre", e.target.value)} placeholder="Aceite, Gas, Filtros…" style={inputStyle} /></Field>
+                <Field label="Unidad" ancho={120}><input value={f.consumibleUnidad} onChange={(e) => set("consumibleUnidad", e.target.value)} placeholder="litros, kg…" style={inputStyle} /></Field>
+                <div style={{ flexBasis: "100%", fontSize: 11.5, color: T.inkSoft }}>Un material que se gasta en cada mantenimiento. Al registrar podrás anotar cuánto se usó, y el total aparece en Análisis.</div>
+              </div>
+            )}
             {chk("usaInventario", "Usa inventario de recursos (stock)")}
           </div>
           <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
