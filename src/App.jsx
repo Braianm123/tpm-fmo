@@ -2994,6 +2994,499 @@ function EstadoMantenimiento({ equipos, atenciones, lecturas, jornadas }) {
 }
 
 /* ============================================================ ANÁLISIS */
+/* ===== Motor de reporte Mantta (autocontenido) ===== */
+const MantaReporte=(function(){
+// Motor del reporte Mantta: calculos + graficas SVG + HTML (PDF) + ExcelJS.
+// Framework-agnostico: en el navegador ExcelJS viene del CDN (window.ExcelJS) y
+// el SVG->PNG se hace con canvas; aqui en Node se inyectan via parametros.
+
+const C = {
+  carbon:"#0D1015", amber:"#FFB800", amber2:"#D49400",
+  ok:"#16A34A", warn:"#F59E0B", danger:"#DC2626",
+  gray:"#6B7280", light:"#F4F4F5", line:"#E5E7EB", white:"#FFFFFF", ink:"#141414",
+  yellowbg:"#FFF7E6",
+};
+const esc = (s)=>String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+const fmt = (n,d=0)=> (Number.isFinite(n)? n.toLocaleString("es-VE",{minimumFractionDigits:d,maximumFractionDigits:d}) : "—");
+
+/* ================= CALCULOS ================= */
+function computeReporte(ctx){
+  const { area={}, corteISO, equipos=[], atenciones=[], jornadas=[], amefRows=null } = ctx;
+  const corte = corteISO ? new Date(corteISO) : new Date();
+  const usaRef = area.usaRefrigerante===undefined ? true : !!area.usaRefrigerante;
+  const consNom = usaRef ? "Refrigerante" : (area.consumibleNombre||"Consumible");
+  const consUni = usaRef ? "kg" : (area.consumibleUnidad||"u");
+  const termino = area.termino || "equipo";
+
+  const total = equipos.length;
+  const critC = {A:{n:0,v:0},B:{n:0,v:0},C:{n:0,v:0}};
+  const ubicV = {}; let venc=0; const vencEq={}; const atrasoEq={};
+  for(const e of equipos){
+    const cc = critC[e.criticidad]||(critC[e.criticidad]={n:0,v:0});
+    cc.n++;
+    const d = e.ultimoPrev ? Math.floor((corte - new Date(e.ultimoPrev))/86400000) : null;
+    const isV = d!=null && +e.intervaloDias>0 && d > +e.intervaloDias;
+    vencEq[e.id]=isV; atrasoEq[e.id]= isV ? (d - +e.intervaloDias) : 0;
+    const g = e.gerencia||"(sin ubicacion)";
+    const u = ubicV[g]||(ubicV[g]={inv:0,v:0}); u.inv++;
+    if(isV){ venc++; cc.v++; u.v++; }
+  }
+  const aldia = total-venc, cumpl = total? aldia/total : 0;
+  const ubicRank = Object.entries(ubicV).map(([u,d])=>({u,...d})).sort((a,b)=>b.v-a.v);
+  const tipoC={}; for(const e of equipos) tipoC[e.tipo||"(sin tipo)"]=(tipoC[e.tipo||"(sin tipo)"]||0)+1;
+  const tipoRank = Object.entries(tipoC).map(([t,n])=>({t,n})).sort((a,b)=>b.n-a.n);
+  const consTipoC={}; for(const e of equipos){const t=e.refrigerante||"No determinado"; consTipoC[t]=(consTipoC[t]||0)+1;}
+  const consTipoRank = Object.entries(consTipoC).map(([t,n])=>({t,n})).sort((a,b)=>b.n-a.n);
+
+  const fallas = atenciones.filter(a=>a.tipo==="correctiva");
+  const prevs  = atenciones.filter(a=>a.tipo==="preventiva");
+  const n_fallas=fallas.length;
+  const horas_tot = Math.round(fallas.reduce((s,a)=>s+(+a.horasFuera||0),0)*10)/10;
+  const fechas = atenciones.map(a=>a.fecha).filter(Boolean).sort();
+  const dias = fechas.length? Math.max(1, Math.ceil((corte - new Date(fechas[0]))/86400000)) : 1;
+  const horasP = dias*24, nEq=total||1;
+  const mttr = n_fallas? horas_tot/n_fallas : 0;
+  const mtbf_h = n_fallas? Math.max(1, nEq*horasP - horas_tot)/n_fallas : 0;
+  const disp = mtbf_h? mtbf_h/(mtbf_h+mttr) : 0;
+  const mtbf_d = mtbf_h/24;
+  const lambda = mtbf_h? 1/mtbf_h : 0;
+  const R30 = lambda? Math.exp(-lambda*720) : 1;
+
+  // pareto causas
+  const cacc={}; for(const a of fallas){const c=a.causa||"(sin causa)"; const o=cacc[c]||(cacc[c]={n:0,h:0}); o.n++; o.h+=+a.horasFuera||0;}
+  const cItems = Object.entries(cacc).map(([c,v])=>({causa:c,...v})).sort((a,b)=>b.h-a.h);
+  const totH = cItems.reduce((s,x)=>s+x.h,0)||1; let ac=0;
+  const pareto = cItems.map(x=>{ac+=x.h; return {...x, pct:x.h/totH, acum:ac/totH};});
+  let corte80=0; for(let i=0;i<pareto.length;i++){corte80=i+1; if(pareto[i].acum>=0.8) break;}
+
+  // fallas por mes
+  const mesMap={};
+  for(const a of fallas){const m=(a.fecha||"").slice(0,7); if(!m)continue; const o=mesMap[m]||(mesMap[m]={n:0,h:0,p:0}); o.n++; o.h+=+a.horasFuera||0;}
+  for(const p of prevs){const m=(p.fecha||"").slice(0,7); if(!m)continue; const o=mesMap[m]||(mesMap[m]={n:0,h:0,p:0}); o.p++;}
+  const MES=["Ene","Feb","Mar","Abr","May","Jun","Jul","Ago","Sep","Oct","Nov","Dic"];
+  const mesData = Object.entries(mesMap).sort().map(([m,v])=>({lab:MES[+m.slice(5,7)-1]+" "+m.slice(2,4), n:v.n, h:Math.round(v.h*10)/10, p:v.p}));
+
+  // fallas por ubicacion
+  const ufMap={}; for(const a of fallas){const g=a._gerencia||"(sin ubicacion)"; const o=ufMap[g]||(ufMap[g]={n:0,h:0}); o.n++; o.h+=+a.horasFuera||0;}
+  const ubicFail = Object.entries(ufMap).map(([u,v])=>({u,n:v.n,h:Math.round(v.h*10)/10})).sort((a,b)=>b.h-a.h);
+
+  // top equipos
+  const eMap={}; for(const a of fallas){const o=eMap[a.equipoId]||(eMap[a.equipoId]={n:0,h:0,nombre:a._nombre,ubic:a._gerencia}); o.n++; o.h+=+a.horasFuera||0;}
+  const topEq = Object.entries(eMap).map(([id,v])=>{const opEq=Math.max(1,horasP-v.h); const mb=opEq/v.n/24; const mt=v.h/v.n; const dp=(opEq/v.n)/(opEq/v.n+mt);
+    return {id,nombre:v.nombre,ubic:v.ubic,n:v.n,h:Math.round(v.h*10)/10,mtbf:Math.round(mb),mttr:Math.round(mt*10)/10,disp:dp};}).sort((a,b)=>b.n-a.n||b.h-a.h);
+  const reinc = topEq.filter(e=>e.n>=2);
+
+  // priorizacion por criticidad (matriz + confiabilidad por grupo + indice por equipo)
+  const critW={A:5,B:3,C:1};
+  const prio = equipos.map(e=>{const f=eMap[e.id]||{n:0,h:0}; const v=!!vencEq[e.id];
+    const idx=(critW[e.criticidad]||1)*(f.n+1)*(1+(f.h||0)/24)*(v?1.3:1);
+    return {id:e.id,nombre:e.nombre,ubic:e.gerencia||"(sin ubicacion)",crit:e.criticidad||"-",fallas:f.n,horas:Math.round((f.h||0)*10)/10,vencido:v,atraso:atrasoEq[e.id]||0,idx:Math.round(idx*10)/10};
+  }).sort((a,b)=>b.idx-a.idx);
+  const maxIdx = prio.length?Math.max(1,prio[0].idx):1;
+  prio.forEach(p=>p.banda = p.idx>=0.5*maxIdx?"Alta":(p.idx>=0.2*maxIdx?"Media":"Baja"));
+  const matriz = {A:[0,0,0],B:[0,0,0],C:[0,0,0]}; // columnas: 0 fallas, 1 falla, 2+
+  for(const e of equipos){const n=(eMap[e.id]&&eMap[e.id].n)||0; const col=n>=2?2:n; (matriz[e.criticidad]||(matriz[e.criticidad]=[0,0,0]))[col]++;}
+  const confByCrit = ["A","B","C"].map(c=>{const eqs=equipos.filter(e=>e.criticidad===c); const ids=new Set(eqs.map(e=>e.id));
+    const fg=fallas.filter(a=>ids.has(a.equipoId)); const h=fg.reduce((s,a)=>s+(+a.horasFuera||0),0); const nf=fg.length; const opH=Math.max(1,eqs.length*horasP-h);
+    return {c,nEq:eqs.length,fallas:nf,horas:Math.round(h*10)/10,mtbf:nf?Math.round(opH/nf/24):0,mttr:nf?Math.round(h/nf*10)/10:0,disp:nf?(opH/nf)/(opH/nf+h/nf):1};});
+
+  // consumo
+  const gMap={}; for(const a of atenciones){const kg=+a.kgGas||0; if(kg>0){const o=gMap[a.equipoId]||(gMap[a.equipoId]={kg:0,r:0,nombre:a._nombre,ubic:a._gerencia}); o.kg+=kg; o.r++;}}
+  const consumo = Object.entries(gMap).map(([id,v])=>({id,nombre:v.nombre,ubic:v.ubic,kg:Math.round(v.kg*100)/100,recargas:v.r,susp:v.r>=2})).sort((a,b)=>b.kg-a.kg);
+  const cons_tot = Math.round(consumo.reduce((s,x)=>s+x.kg,0)*10)/10;
+  const susp = consumo.filter(c=>c.susp);
+  const kg_susp = Math.round(susp.reduce((s,x)=>s+x.kg,0)*10)/10;
+
+  // repuestos
+  const rMap={}; for(const a of atenciones){for(const r of (a.repuestos||[])){const k=String(r).trim(); if(!k)continue; const o=rMap[k]||(rMap[k]={n:0,eq:new Set(),ult:""}); o.n++; o.eq.add(a.equipoId); if(!o.ult||String(a.fecha)>o.ult) o.ult=a.fecha;}}
+  const repRank = Object.entries(rMap).map(([r,v])=>({r,n:v.n,eq:v.eq.size,ult:v.ult})).sort((a,b)=>b.n-a.n);
+
+  // jornadas
+  const jorn = jornadas.slice().sort((a,b)=>String(b.fechaInicio).localeCompare(String(a.fechaInicio))).map(j=>({
+    nombre:(j.gerencia||"")+(j.fechaInicio?` (${j.fechaInicio.slice(8,10)}/${j.fechaInicio.slice(5,7)})`:""),
+    ini:j.fechaInicio, fin:j.fechaFin, equipos:j.equiposAtendidos, tec:j.tecnico||"—",
+    comp:(j.desgloseTipos||[]).slice(0,4).map(d=>`${d.tipo}: ${d.n}`).join(" · "),
+  }));
+  const equipos_atend = jornadas.reduce((s,j)=>s+(+j.equiposAtendidos||0),0);
+  const tecMap={}; for(const j of jornadas){const o=tecMap[j.tecnico||"—"]||(tecMap[j.tecnico||"—"]={j:0,e:0}); o.j++; o.e+=+j.equiposAtendidos||0;}
+  const tecRank = Object.entries(tecMap).map(([t,v])=>({t,j:v.j,e:v.e})).sort((a,b)=>b.e-a.e);
+
+  // AMEF
+  const SEVd={"Fuga de refrigerante":5,"Falla de compresor":9,"Falla electrica":7};
+  let amef;
+  if(amefRows && amefRows.length){
+    amef = amefRows.map(r=>({modo:r.modo,efecto:r.efecto||"Parada del equipo",S:+r.S||5,O:+r.O||5,D:+r.D||5,npr:(+r.S||5)*(+r.O||5)*(+r.D||5)}));
+  } else {
+    amef = pareto.map(p=>{const S=SEVd[p.causa]||6; const O=Math.min(10,Math.max(1,Math.round(p.n/Math.max(1,n_fallas)*40)+2)); const D=5; return {modo:p.causa,efecto:"Parada / baja capacidad",S,O,D,npr:S*O*D};});
+  }
+  amef.sort((a,b)=>b.npr-a.npr);
+
+  return { area,consNom,consUni,usaRef,termino, corte, dias, total,venc,aldia,cumpl, critC, ubicRank, tipoRank, consTipoRank,
+    n_fallas,horas_tot,mttr,mtbf_d,disp,lambda,R30, pareto,corte80, mesData, ubicFail, topEq, reinc,
+    consumo,cons_tot,susp,kg_susp,n_recarga:consumo.length, repRank, jorn,equipos_atend,n_jorn:jornadas.length,tecRank,
+    prev_reg:prevs.length, amef, prio, maxIdx, matriz, confByCrit };
+}
+
+/* ================= SVG CHARTS ================= */
+const T = (x,y,s,{size=11,anchor="start",color=C.ink,bold=false})=>`<text x="${x}" y="${y}" font-family="Arial" font-size="${size}" fill="${color}" text-anchor="${anchor}"${bold?' font-weight="700"':''}>${esc(s)}</text>`;
+function svgWrap(w,h,inner,title){
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" font-family="Arial">`+
+    `<rect width="${w}" height="${h}" fill="white"/>`+
+    (title?T(w/2,22,title,{size:14,anchor:"middle",bold:true,color:C.carbon}):"")+inner+`</svg>`;
+}
+function svgDoughnut(segs,{w=300,h=210,title=""}={}){
+  const cx=w/2, cy=h/2+10, r=Math.min(w,h)/2-30, ri=r*0.58;
+  const tot=segs.reduce((s,x)=>s+x.value,0)||1; let a=-Math.PI/2; let paths="";
+  for(const s of segs){const a2=a+2*Math.PI*(s.value/tot); const x1=cx+r*Math.cos(a),y1=cy+r*Math.sin(a),x2=cx+r*Math.cos(a2),y2=cy+r*Math.sin(a2);
+    const xi1=cx+ri*Math.cos(a2),yi1=cy+ri*Math.sin(a2),xi2=cx+ri*Math.cos(a),yi2=cy+ri*Math.sin(a); const large=(a2-a)>Math.PI?1:0;
+    paths+=`<path d="M${x1} ${y1} A${r} ${r} 0 ${large} 1 ${x2} ${y2} L${xi1} ${yi1} A${ri} ${ri} 0 ${large} 0 ${xi2} ${yi2} Z" fill="${s.color}"/>`; a=a2;}
+  let leg=""; segs.forEach((s,i)=>{const ly=cy-10+i*20; leg+=`<rect x="${w-96}" y="${ly-9}" width="11" height="11" fill="${s.color}"/>`+T(w-80,ly,`${s.label} (${s.value})`,{size:10});});
+  return svgWrap(w,h,paths+leg,title);
+}
+function svgHBar(items,{w=330,h=240,title="",color=C.amber,maxItems=12}={}){
+  items=items.slice(0,maxItems); const n=items.length||1; const padL=Math.min(140,Math.max(70,...items.map(it=>it.label.length*5.4)));
+  const x0=padL+6, x1=w-28, top=34, bot=h-18, bh=(bot-top)/n*0.64, gap=(bot-top)/n;
+  const max=Math.max(1,...items.map(it=>it.value)); let bars="";
+  bars+=`<line x1="${x0}" y1="${top}" x2="${x0}" y2="${bot}" stroke="${C.line}"/>`;
+  items.forEach((it,i)=>{const y=top+gap*i+(gap-bh)/2; const bw=(x1-x0)*(it.value/max);
+    bars+=`<rect x="${x0}" y="${y}" width="${Math.max(1,bw)}" height="${bh}" fill="${it.color||color}" rx="2"/>`+
+      T(x0-5,y+bh/2+3.5,it.label,{size:9,anchor:"end"})+T(x0+bw+4,y+bh/2+3.5,fmt(it.value, it.value%1?1:0),{size:9,color:C.gray});});
+  return svgWrap(w,h,bars,title);
+}
+function svgVStacked(groups,series,{w=330,h=240,title="",legend=true,stacked=true}={}){
+  const n=groups.length||1; const top=36,bot=h-26,x0=40,x1=w-16; const gw=(x1-x0)/n;
+  const totals=groups.map(g=>stacked? g.values.reduce((s,v)=>s+v,0): Math.max(...g.values));
+  const max=Math.max(1,...totals); let out="";
+  out+=`<line x1="${x0}" y1="${bot}" x2="${x1}" y2="${bot}" stroke="${C.line}"/>`;
+  groups.forEach((g,i)=>{const cx=x0+gw*i;
+    if(stacked){let yy=bot; g.values.forEach((v,si)=>{const bh=(bot-top)*(v/max); yy-=bh; out+=`<rect x="${cx+gw*0.22}" y="${yy}" width="${gw*0.56}" height="${Math.max(0,bh)}" fill="${series[si].color}"/>`;});}
+    else{const bw=gw*0.56/g.values.length; g.values.forEach((v,si)=>{const bh=(bot-top)*(v/max); out+=`<rect x="${cx+gw*0.22+bw*si}" y="${bot-bh}" width="${bw*0.9}" height="${Math.max(0,bh)}" fill="${series[si].color}"/>`;});}
+    out+=T(cx+gw/2,bot+13,g.label,{size:9,anchor:"middle"});});
+  if(legend) series.forEach((s,i)=>{out+=`<rect x="${x0+i*90}" y="${top-18}" width="10" height="10" fill="${s.color}"/>`+T(x0+i*90+14,top-9,s.name,{size:9});});
+  return svgWrap(w,h,out,title);
+}
+function svgPareto(items,{w=360,h=250,title="",color=C.amber,maxItems=10}={}){
+  items=items.slice(0,maxItems); const n=items.length||1; const top=40,bot=h-52,x0=38,x1=w-34; const gw=(x1-x0)/n;
+  const max=Math.max(1,...items.map(it=>it.value)); let out="";
+  out+=`<line x1="${x0}" y1="${bot}" x2="${x1}" y2="${bot}" stroke="${C.line}"/>`;
+  items.forEach((it,i)=>{const bh=(bot-top)*(it.value/max); const cx=x0+gw*i;
+    out+=`<rect x="${cx+gw*0.18}" y="${bot-bh}" width="${gw*0.64}" height="${Math.max(0,bh)}" fill="${color}"/>`;
+    out+=`<g transform="translate(${cx+gw/2},${bot+6}) rotate(35)">`+T(0,0,it.label.slice(0,14),{size:8,anchor:"start",color:C.gray})+`</g>`;});
+  // linea acumulada
+  let pts=items.map((it,i)=>{const cx=x0+gw*i+gw/2; const y=bot-(bot-top)*(it.cum); return `${cx},${y}`;}).join(" ");
+  out+=`<polyline points="${pts}" fill="none" stroke="${C.carbon}" stroke-width="2"/>`;
+  items.forEach((it,i)=>{const cx=x0+gw*i+gw/2; const y=bot-(bot-top)*(it.cum); out+=`<circle cx="${cx}" cy="${y}" r="2.4" fill="${C.carbon}"/>`;});
+  return svgWrap(w,h,out,title);
+}
+
+/* ================= HTML (para PDF) ================= */
+function buildHTML(R){
+  const pct=(x,d=1)=>fmt(x*100,d)+" %";
+  const sem = R.cumpl>=0.9?C.ok:(R.cumpl>=0.7?C.warn:C.danger);
+  const semTxt = R.cumpl>=0.9?"Al dia":(R.cumpl>=0.7?"Atencion":"Critico");
+  const kpi=(l,v,f,col=C.ink)=>`<div class="kpi"><div class="kl">${esc(l)}</div><div class="kv" style="color:${col}">${esc(v)}</div><div class="kf">${esc(f)}</div></div>`;
+  const tbl=(head,rows)=>`<table><thead><tr>${head.map(h=>`<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map(c=>typeof c==="object"?`<td style="background:${c.bg||'#fff'};color:${c.color||C.ink}">${esc(c.v)}</td>`:`<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+  const sheet=(t,sub,body)=>`<section class="pg"><div class="bar"><span>${esc(t)}</span><b>MANTTA</b></div><div class="sub">${esc(sub)}</div>${body}</section>`;
+  const hasFallas=R.n_fallas>0, hasCons=R.consumo.length>0, hasReps=R.repRank.length>0;
+  const hasConsSheet=hasCons||hasReps, hasJorn=R.n_jorn>0, hasAmef=hasFallas&&R.amef.length>0;
+
+  const doh=svgDoughnut([{label:"Al dia",value:R.aldia,color:C.ok},{label:"Vencido",value:R.venc,color:C.danger}],{title:"Equipos al dia vs. vencidos"});
+  const ubar=svgHBar(R.ubicRank.map(u=>({label:u.u,value:u.v})),{title:"Top ubicaciones con mas vencidos"});
+  const par=svgPareto(R.pareto.map(p=>({label:p.causa,value:p.h,cum:p.acum})),{title:"Pareto: causas que mas horas pierden"});
+  const mes=svgVStacked(R.mesData.map(m=>({label:m.lab,values:[m.n,m.p]})),[{name:"Fallas",color:C.danger},{name:"Preventivos",color:C.ok}],{title:"Fallas vs. preventivos por mes",stacked:false});
+  const crit=svgVStacked(["A","B","C"].map(c=>({label:c,values:[R.critC[c].n-R.critC[c].v,R.critC[c].v]})),[{name:"Al dia",color:C.ok},{name:"Vencido",color:C.danger}],{title:"Por criticidad: al dia vs. vencido"});
+  const topf=svgHBar(R.topEq.map(e=>({label:e.nombre,value:e.n})),{title:"Equipos con mas fallas"});
+
+  const resumen=[
+   `Plan preventivo: ${pct(R.cumpl)} de los equipos esta al dia. ${R.venc} de ${R.total} ya pasaron su fecha de mantenimiento.`,
+   R.ubicRank.length?`Donde esta el atraso: ${R.ubicRank.slice(0,3).map(u=>`${u.u} (${u.v})`).join(", ")}.`:"",
+   `Equipos importantes: ${R.critC.A.v} de ${R.critC.A.n} de criticidad A tienen el preventivo vencido.`,
+   hasFallas?`Fallas: ${R.n_fallas} fallas dejaron equipos parados ${fmt(R.horas_tot)} horas en total (${fmt(R.mttr,1)} h por falla).`:"",
+   hasFallas&&R.pareto.length?`Causas: ${R.pareto.slice(0,3).map(p=>p.causa).join(", ")} concentran el ${pct(R.pareto[Math.min(2,R.pareto.length-1)].acum,0)} de las horas perdidas.`:"",
+   hasCons?`${R.consNom}: se consumieron ${fmt(R.cons_tot,1)} ${R.consUni}; ${R.susp.length} equipos con consumo repetido a revisar.`:"",
+   hasAmef?`AMEF: el modo de mayor NPR es ${R.amef[0].modo} (NPR ${R.amef[0].npr}).`:"",
+   R.prio.length?`Prioridad: el equipo a atender primero es ${R.prio[0].nombre} (indice ${R.prio[0].idx}, criticidad ${R.prio[0].crit}).`:"",
+  ].filter(Boolean);
+
+  const panel = `<section class="pg"><div class="bar"><span>TABLERO DE MANTENIMIENTO · ${esc(R.area.nombre||"Area")}</span><b>MANTTA</b></div>
+   <div class="sub">Periodo cubierto: ${R.dias} dias · Generado: ${R.corte.toLocaleDateString("es-VE")} · Terminos tecnicos en la seccion Guia.</div>
+   <h3>Lo mas importante en palabras simples</h3>
+   <ul class="simple">${resumen.map(t=>`<li>${esc(t)}</li>`).join("")}</ul>
+   <div class="kpis">${kpi("Equipos totales",R.total,`Criticidad A/B/C: ${R.critC.A.n} / ${R.critC.B.n} / ${R.critC.C.n}`)}${kpi("Al dia",R.aldia,`de ${R.total} equipos`,C.ok)}${kpi("Preventivo vencido",R.venc,"ya debian revisarse",C.danger)}${kpi("Cumplimiento",pct(R.cumpl),`${semTxt} · meta 90 %`,sem)}</div>
+   <div class="kpis">${kpi("Fallas registradas",R.n_fallas,`en ${R.dias} dias`)}${kpi("Horas fuera de servicio",fmt(R.horas_tot),"tiempo total parado",C.danger)}${kpi("MTTR · reparacion",fmt(R.mttr,1),"horas por falla")}${hasCons?kpi(R.consNom+" consumido",fmt(R.cons_tot,1),`${R.consUni} · ${R.susp.length} sospechosos`,C.amber2):kpi("Reincidentes",R.reinc.length,"equipos con 2+ fallas",C.amber2)}</div>
+   <div class="kpis">${kpi("MTBF · entre fallas",fmt(R.mtbf_d),"dias promedio")}${kpi("Confiabilidad 30 dias",pct(R.R30),"prob. de no fallar",C.ok)}${kpi("Disponibilidad",pct(R.disp),"tiempo en operacion")}${kpi("Preventivos registrados",R.prev_reg,`en ${R.n_jorn} jornadas`)}</div>
+   <div class="charts">${[doh,ubar,crit,hasFallas?par:"",hasFallas?mes:"",hasFallas?topf:""].filter(Boolean).join("")}</div></section>`;
+
+  // Plan preventivo
+  const planRows=R.ubicRank.map(u=>{const p=u.inv?u.v/u.inv:0; const lv=p>=0.3?"Critico":(p>0?"Atencion":"Al dia"); const col=lv==="Critico"?C.danger:(lv==="Atencion"?C.warn:C.ok);
+    return [u.u,u.inv,u.v,fmt(p*100,0)+" %",{v:lv,bg:col,color:"#fff"}];});
+  const plan = sheet("PLAN DE MANTENIMIENTO PREVENTIVO","Cuantos equipos pasaron su fecha de revision, en que ubicaciones y que tan importantes son.",
+    `<div class="two"><div>${tbl(["Ubicacion","Inventario","Vencidos","% vencido","Alerta"],planRows)}</div>
+     <div>${tbl(["Criticidad","Equipos","Vencidos","% venc"],["A","B","C"].map(c=>[c,R.critC[c].n,R.critC[c].v,fmt(R.critC[c].n?R.critC[c].v/R.critC[c].n*100:0,0)+" %"]))}
+     <h4>Equipos por tipo</h4>${tbl(["Tipo","Equipos","% total"],R.tipoRank.map(t=>[t.t,t.n,fmt(t.n/R.total*100,0)+" %"]))}</div></div>
+     <div class="charts">${svgHBar(R.ubicRank.map(u=>({label:u.u,value:u.v})),{title:"Ubicaciones con equipos vencidos",w:360})}${crit}${svgHBar(R.tipoRank.map(t=>({label:t.t,value:t.n})),{title:"Equipos por tipo",color:C.amber2,w:360})}</div>`);
+
+  // Priorizacion por criticidad
+  const mcell=(crank,col,val)=>{const score=(3-crank)+col; const bg=score>=3?C.danger:(score>=2?C.warn:(val>0?C.ok:"#fff")); const co=score>=1&&val>0?"#fff":C.ink; return `<td style="background:${bg};color:${co};text-align:center;font-weight:700">${val}</td>`;};
+  const matrizTbl=`<table><thead><tr><th>Criticidad vs Fallas</th><th>0 fallas</th><th>1 falla</th><th>2+ fallas</th></tr></thead><tbody>`+
+    ["A","B","C"].map((c,ci)=>`<tr><td style="font-weight:700;text-align:center">${c}</td>${[0,1,2].map(col=>mcell(ci,col,R.matriz[c][col])).join("")}</tr>`).join("")+`</tbody></table>`;
+  const bandaColor=(b)=> b==="Alta"?C.danger:(b==="Media"?C.warn:C.ok);
+  const prioRows=R.prio.slice(0,15).map(p=>[`${p.nombre} · ${p.ubic}`,p.crit,p.fallas,p.horas,p.vencido?"Sí":"No",p.idx,{v:p.banda,bg:bandaColor(p.banda),color:"#fff"}]);
+  const confTbl = R.n_fallas? `<h4>Confiabilidad por criticidad</h4>${tbl(["Criticidad","Equipos","Fallas","MTBF(d)","MTTR(h)","Disp."],R.confByCrit.map(x=>[x.c,x.nEq,x.fallas,x.mtbf,x.mttr,fmt(x.disp*100,1)+" %"]))}` : "";
+  const priSh = sheet("PRIORIZACION POR CRITICIDAD","Que equipos atender primero. Combina la criticidad del equipo con cuanto falla, cuanto tiempo para y si tiene el preventivo vencido (base para el plan DMAIC).",
+    `<div class="two"><div><h4>Matriz de criticidad (equipos)</h4>${matrizTbl}<p class="note">Rojo = critico y repite fallas (atender primero). Verde = bajo riesgo.</p>${confTbl}</div>
+     <div><h4>Equipos a priorizar (Top 15 por indice)</h4>${tbl(["Equipo · Ubicacion","Crit.","Fallas","Horas","Vencido","Indice","Prioridad"],prioRows)}</div></div>
+     <p class="note">Indice de prioridad = peso de criticidad (A=5, B=3, C=1) x (fallas + 1) x (1 + horas/24) x (1,3 si esta vencido). Mayor indice = atender primero.</p>
+     <div class="charts">${svgHBar(R.prio.slice(0,12).map(p=>({label:p.nombre,value:p.idx})),{title:"Equipos por indice de prioridad (Top 12)",w:420})}</div>`);
+
+  // Fallas
+  const parRows=R.pareto.map((p,i)=>[{v:p.causa,bg:i<R.corte80?C.yellowbg:""},p.n,p.h,fmt(p.pct*100,1)+" %",fmt(p.acum*100,1)+" %"]);
+  const fallasSh = sheet("FALLAS Y TIEMPO FUERA DE SERVICIO","Que causa las fallas, cuanto tiempo dejan parados los equipos y que ubicaciones y equipos fallan mas.",
+    `<div class="two"><div>${tbl(["Causa","N° fallas","Horas","% horas","% acum"],parRows)}
+       <p class="note">Filas en amarillo = causas que juntan el 80 % de las horas perdidas.</p></div>
+     <div>${tbl(["Mes","Fallas","Horas","Prev."],R.mesData.map(m=>[m.lab,m.n,m.h,m.p]))}
+       <h4>Fallas por ubicacion</h4>${tbl(["Ubicacion","Fallas","Horas","H/falla"],R.ubicFail.map(u=>[u.u,u.n,u.h,fmt(u.h/u.n,1)]))}</div></div>
+     <h4>Equipos que mas fallaron (Top 10)</h4>${tbl(["Equipo · Ubicacion","Fallas","Horas","MTBF(d)","MTTR(h)","Disp."],R.topEq.slice(0,10).map(e=>[`${e.nombre} · ${e.ubic}`,e.n,e.h,e.mtbf,e.mttr,fmt(e.disp*100,1)+" %"]))}
+     <div class="charts">${par}${mes}${svgHBar(R.ubicFail.map(u=>({label:u.u,value:u.h})),{title:"Horas fuera por ubicacion",color:C.danger,w:360})}</div>`);
+
+  // Consumible y repuestos
+  const consRows=R.consumo.slice(0,16).map(c=>[c.nombre,c.ubic,c.kg,c.recargas,{v:c.susp?"Si":"No",bg:c.susp?C.danger:C.ok,color:"#fff"}]);
+  const consKpis=[hasCons?kpi(R.consNom+" consumido",fmt(R.cons_tot,1),R.consUni+" total",C.amber2):"",hasCons?kpi("Equipos con recarga",R.n_recarga,"al menos una vez"):"",hasCons?kpi("Sospechosos",R.susp.length,`consumo repetido · ${fmt(R.kg_susp,1)} ${R.consUni}`,C.danger):"",hasReps?kpi("Tipos de repuesto",R.repRank.length,"distintos usados"):""].filter(Boolean).join("");
+  const consLeft=hasCons?`<div>${tbl(["Equipo","Ubicacion",R.consUni,"Recargas","¿Sosp.?"],consRows)}</div>`:"";
+  const consRight=hasReps?`<div>${tbl(["Repuesto","Veces","Equipos","Ultimo uso"],R.repRank.slice(0,10).map(r=>[r.r,r.n,r.eq,r.ult]))}</div>`:"";
+  const consCharts=[hasCons?svgHBar(R.consumo.slice(0,12).map(c=>({label:c.nombre,value:c.kg})),{title:R.consNom+" por equipo (Top 12)",w:360}):"",hasReps?svgHBar(R.repRank.map(r=>({label:r.r,value:r.n})),{title:"Repuestos mas usados",color:C.amber2,w:360}):""].filter(Boolean).join("");
+  const consSh = sheet(`${R.consNom.toUpperCase()} Y REPUESTOS`,`Consumo del area, equipos con consumo repetido (posible fuga o desgaste) y repuestos mas usados.`,
+    `<div class="kpis">${consKpis}</div><div class="two">${consLeft}${consRight}</div><div class="charts">${consCharts}</div>`);
+
+  // Jornadas
+  const jSh = sheet("JORNADAS DE MANTENIMIENTO","Una jornada es una visita programada de la cuadrilla a una ubicacion para hacer el preventivo de varios equipos seguidos.",
+    `<div class="kpis">${kpi("Jornadas",R.n_jorn,"visitas")}${kpi("Equipos atendidos",R.equipos_atend,"en total")}${kpi("Promedio",R.n_jorn?fmt(R.equipos_atend/R.n_jorn,1):"—","equipos por visita")}</div>
+     ${tbl(["Jornada","Inicio","Fin","Equipos","Cuadrilla","Tipos atendidos"],R.jorn.map(j=>[j.nombre,j.ini,j.fin,j.equipos,j.tec,j.comp]))}
+     <h4>Equipos atendidos por cuadrilla</h4>${tbl(["Cuadrilla","Jornadas","Equipos"],R.tecRank.map(t=>[t.t,t.j,t.e]))}
+     <div class="charts">${svgHBar(R.jorn.map(j=>({label:j.nombre,value:j.equipos})),{title:"Equipos atendidos por jornada",w:360})}</div>`);
+
+  // AMEF
+  const amRows=R.amef.map(a=>{const pr=a.npr>=125?"Alta":(a.npr>=60?"Media":"Baja"); const col=pr==="Alta"?C.danger:(pr==="Media"?C.warn:C.ok);
+    return [{v:a.modo,bg:a.npr>=125?C.yellowbg:""},a.efecto,a.S,a.O,a.D,{v:a.npr,bg:a.npr>=125?C.yellowbg:""},{v:pr,bg:col,color:"#fff"}];});
+  let acn=0; const tnpr=R.amef.reduce((s,a)=>s+a.npr,0)||1;
+  const amChart=svgPareto(R.amef.map(a=>{acn+=a.npr; return {label:a.modo,value:a.npr,cum:acn/tnpr};}),{title:"Pareto de NPR por modo de falla",w:620,h:270,maxItems:12});
+  const amSh = sheet("AMEF · PRIORIZACION POR NPR","NPR = Severidad x Ocurrencia x Deteccion. Los modos con mayor NPR son los que conviene atacar primero (base para el plan con DMAIC).",
+    `${tbl(["Modo de falla","Efecto","Sev.","Ocu.","Det.","NPR","Prioridad"],amRows)}
+     <p class="note">S, O y D de 1 a 10. NPR >= 125 prioridad alta (amarillo), 60-124 media, < 60 baja.</p>
+     <div class="charts">${amChart}</div>`);
+
+  // Guia
+  const glos=[["Cumplimiento del plan","% de equipos al dia con su preventivo.","Mas alto es mejor."],
+    ["MTTR","Horas promedio para reparar una falla.","Mas bajo = mas rapido."],
+    ["MTBF","Dias promedio entre una falla y la siguiente.","Mas alto = mas confiable."],
+    ["Confiabilidad 30 dias","Probabilidad de no fallar en 30 dias.","Mas alto es mejor."],
+    ["Indice de prioridad","Combina criticidad, fallas, horas paradas y vencido en un solo numero.","Mayor = atender primero."],
+    ["Matriz de criticidad","Cruza la criticidad del equipo con cuanto falla.","Rojo = critico y repite."],
+    hasFallas?["Pareto","80/20: pocas causas explican la mayoria de las horas.","Ataca las barras altas."]:null,
+    hasAmef?["AMEF / NPR","Severidad x Ocurrencia x Deteccion por modo de falla.","NPR alto = atender primero."]:null,
+    hasCons?[`Consumo sospechoso`,`Equipo que recibe ${R.consNom.toLowerCase()} 2+ veces.`,"Posible fuga o desgaste."]:null].filter(Boolean);
+  const guia = sheet("GUIA: COMO LEER ESTE REPORTE","Significado de cada termino tecnico, en palabras simples.",
+    tbl(["Termino","En palabras simples","Como leerlo"],glos));
+
+  const css=`*{box-sizing:border-box}body{margin:0;font-family:Arial,Helvetica,sans-serif;color:${C.ink};font-size:12px}
+   .pg{padding:22px 26px;page-break-after:always}
+   .bar{background:${C.carbon};color:#fff;font-size:17px;font-weight:700;padding:9px 14px;display:flex;justify-content:space-between;align-items:center}
+   .bar b{color:${C.amber};font-size:13px}
+   .sub{color:${C.gray};font-size:10px;margin:5px 0 10px}
+   h3{color:${C.carbon};font-size:13px;margin:12px 0 6px;text-transform:uppercase}
+   h4{color:${C.carbon};font-size:12px;margin:14px 0 5px}
+   ul.simple{margin:0;padding-left:16px} ul.simple li{margin:3px 0}
+   .kpis{display:flex;gap:10px;margin:10px 0}
+   .kpi{flex:1;background:${C.light};padding:9px 11px;border-radius:4px}
+   .kl{font-size:9px;color:${C.gray};font-weight:700;text-transform:uppercase}
+   .kv{font-size:24px;font-weight:700;line-height:1.1;margin:2px 0}
+   .kf{font-size:8px;color:${C.gray}}
+   table{border-collapse:collapse;width:100%;margin:4px 0 8px;font-size:10px}
+   th{background:${C.carbon};color:#fff;font-weight:700;padding:4px 6px;text-align:center;border:1px solid ${C.line}}
+   td{padding:3px 6px;border:1px solid ${C.line}}
+   .two{display:flex;gap:16px} .two>div{flex:1}
+   .charts{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+   .charts svg{border:1px solid ${C.line};border-radius:4px;background:#fff}
+   .note{font-size:9px;color:${C.gray};font-style:italic;margin:2px 0}
+   @media print{.pg{padding:14px}}`;
+  const secciones=[panel,plan,priSh,hasFallas?fallasSh:"",hasConsSheet?consSh:"",hasJorn?jSh:"",hasAmef?amSh:"",guia].filter(Boolean).join("");
+  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Reporte Mantta</title><style>${css}</style></head><body>${secciones}</body></html>`;
+}
+
+/* ================= EXCEL (ExcelJS) ================= */
+const ARGB = (hex)=> "FF"+hex.replace("#","");
+async function buildWorkbook(R, ExcelJS, pngFor, raw={}){
+  const wb = new ExcelJS.Workbook();
+  const fill=(c)=>({type:"pattern",pattern:"solid",fgColor:{argb:ARGB(c)}});
+  const F=(o={})=>({name:"Arial",size:o.size||11,bold:!!o.bold,italic:!!o.italic,color:{argb:ARGB(o.color||C.ink)}});
+  const AL=(h="left",wrap=false)=>({horizontal:h,vertical:"middle",wrapText:wrap});
+  const thin={style:"thin",color:{argb:ARGB(C.line)}};
+  const BD={top:thin,left:thin,right:thin,bottom:thin};
+  const img = async (ws,svg,col,row,w,h)=>{ if(!pngFor) return; try{const buf=await pngFor(svg,w,h); if(!buf)return; const id=wb.addImage({buffer:buf,extension:"png"}); ws.addImage(id,{tl:{col,row},ext:{width:w,height:h}});}catch(e){} };
+  const newSheet=(name)=>{const ws=wb.addWorksheet(name,{views:[{showGridLines:false}],pageSetup:{orientation:"landscape",fitToWidth:1,fitToHeight:0,margins:{left:0.3,right:0.3,top:0.4,bottom:0.4,header:0,footer:0}}}); return ws;};
+  const bar=(ws,row,title)=>{ws.mergeCells(row,2,row,12); const c=ws.getCell(row,2); c.value=title; c.font=F({bold:true,size:16,color:C.white}); c.alignment=AL(); for(let i=2;i<=13;i++) ws.getCell(row,i).fill=fill(C.carbon); const m=ws.getCell(row,13); m.value="MANTTA"; m.font=F({bold:true,size:12,color:C.amber}); m.alignment=AL("right"); ws.getRow(row).height=24;};
+  const sub=(ws,row,t)=>{ws.mergeCells(row,2,row,13); const c=ws.getCell(row,2); c.value=t; c.font=F({size:9,color:C.gray}); c.alignment=AL("left",true); ws.getRow(row).height=22;};
+  const head=(ws,row,cols,start=2)=>{cols.forEach((h,i)=>{const c=ws.getCell(row,start+i); c.value=h; c.font=F({bold:true,size:9,color:C.white}); c.fill=fill(C.carbon); c.alignment=AL("center",true); c.border=BD;});};
+  const td=(ws,row,col,val,o={})=>{const c=ws.getCell(row,col); c.value=val; c.font=F({size:o.size||9,bold:o.bold,color:o.color||C.ink}); c.alignment=AL(o.align||"left",o.wrap); if(o.bg)c.fill=fill(o.bg); c.border=BD; return c;};
+  const kpi=(ws,col,row,label,value,foot,vcolor=C.ink)=>{
+    for(const[r,txt,o] of [[row,label,{bold:true,size:9,color:C.gray}],[row+1,value,{bold:true,size:20,color:vcolor}],[row+2,foot,{size:8,color:C.gray,wrap:true}]]){
+      ws.mergeCells(r,col,r,col+2); const c=ws.getCell(r,col); c.value=txt; c.font=F(o); c.alignment=AL("left",o.wrap); for(let i=col;i<=col+2;i++) ws.getCell(r,i).fill=fill(C.light);}
+    ws.getRow(row).height=14; ws.getRow(row+1).height=28; ws.getRow(row+2).height=20;};
+  const pct=(x,d=1)=> (x*100).toFixed(d)+" %";
+  const hasFallas=R.n_fallas>0, hasCons=R.consumo.length>0, hasReps=R.repRank.length>0;
+  const hasConsSheet=hasCons||hasReps, hasJorn=R.n_jorn>0, hasAmef=hasFallas&&R.amef.length>0;
+
+  // ---------- PANEL ----------
+  let P=newSheet("Panel");
+  [22,12,12,22,12,12,22,12,12,22,12,12,12].forEach((w,i)=>P.getColumn(i+2).width=w);
+  bar(P,2,`TABLERO DE MANTENIMIENTO  ·  ${R.area.nombre||"Area"}`);
+  sub(P,3,`Periodo cubierto: ${R.dias} dias · Generado: ${R.corte.toLocaleDateString("es-VE")} · Terminos tecnicos en la hoja Guia.`);
+  P.getCell("B5").value="LO MAS IMPORTANTE EN PALABRAS SIMPLES"; P.getCell("B5").font=F({bold:true,size:12,color:C.carbon});
+  const simple=[`Plan preventivo: ${pct(R.cumpl)} al dia. ${R.venc} de ${R.total} ya pasaron su fecha.`,
+    R.ubicRank.length?`Mas vencidos: ${R.ubicRank.slice(0,3).map(u=>`${u.u} (${u.v})`).join(", ")}.`:"",
+    `Criticos A vencidos: ${R.critC.A.v} de ${R.critC.A.n}.`,
+    hasFallas?`Fallas: ${R.n_fallas} · ${R.horas_tot} h paradas · ${R.mttr.toFixed(1)} h por falla.`:"",
+    hasAmef?`Modo de mayor NPR (AMEF): ${R.amef[0].modo} (NPR ${R.amef[0].npr}).`:"",
+    R.prio.length?`Prioridad: atender primero ${R.prio[0].nombre} (indice ${R.prio[0].idx}).`:""].filter(Boolean);
+  let rr=6; for(const s of simple){P.mergeCells(rr,2,rr,13); const c=P.getCell(rr,2); c.value="•  "+s; c.font=F({size:10}); c.alignment=AL("left",true); P.getRow(rr).height=15; rr++;}
+  P.getCell("B13").value="1 · PLAN DE MANTENIMIENTO PREVENTIVO"; P.getCell("B13").font=F({bold:true,size:11,color:C.carbon});
+  const sem=R.cumpl>=0.9?C.ok:(R.cumpl>=0.7?C.warn:C.danger);
+  kpi(P,2,14,"EQUIPOS TOTALES",R.total,`A/B/C: ${R.critC.A.n} / ${R.critC.B.n} / ${R.critC.C.n}`);
+  kpi(P,5,14,"AL DIA",R.aldia,`de ${R.total}`,C.ok); kpi(P,8,14,"PREVENTIVO VENCIDO",R.venc,"ya debian revisarse",C.danger);
+  kpi(P,11,14,"CUMPLIMIENTO",pct(R.cumpl),"meta 90 %",sem);
+  P.getCell("B18").value="2 · FALLAS Y TIEMPO FUERA DE SERVICIO"; P.getCell("B18").font=F({bold:true,size:11,color:C.carbon});
+  kpi(P,2,19,"FALLAS",R.n_fallas,`en ${R.dias} dias`); kpi(P,5,19,"HORAS FUERA",R.horas_tot,"total parado",C.danger);
+  kpi(P,8,19,"MTTR",R.mttr.toFixed(1),"h por falla"); if(hasCons) kpi(P,11,19,R.consNom.toUpperCase(),R.cons_tot,`${R.consUni} · ${R.susp.length} sosp.`,C.amber2); else kpi(P,11,19,"REINCIDENTES",R.reinc.length,"equipos 2+ fallas",C.amber2);
+  P.getCell("B23").value="3 · CONFIABILIDAD"; P.getCell("B23").font=F({bold:true,size:11,color:C.carbon});
+  kpi(P,2,24,"MTBF",Math.round(R.mtbf_d),"dias"); kpi(P,5,24,"CONFIABILIDAD 30d",pct(R.R30),"no fallar en 30 dias",C.ok);
+  kpi(P,8,24,"DISPONIBILIDAD",pct(R.disp),"en operacion"); kpi(P,11,24,"PREVENTIVOS",R.prev_reg,`en ${R.n_jorn} jornadas`);
+  await img(P,svgDoughnut([{label:"Al dia",value:R.aldia,color:C.ok},{label:"Vencido",value:R.venc,color:C.danger}],{title:"Al dia vs. vencidos"}),1,28,300,210);
+  await img(P,svgHBar(R.ubicRank.map(u=>({label:u.u,value:u.v})),{title:"Top ubicaciones vencidos"}),6,28,330,210);
+  if(hasFallas){
+    await img(P,svgPareto(R.pareto.map(p=>({label:p.causa,value:p.h,cum:p.acum})),{title:"Pareto de causas"}),1,40,360,220);
+    await img(P,svgVStacked(R.mesData.map(m=>({label:m.lab,values:[m.n,m.p]})),[{name:"Fallas",color:C.danger},{name:"Prev",color:C.ok}],{title:"Fallas vs preventivos/mes",stacked:false}),6,40,330,220);
+  }
+
+  // ---------- PLAN PREVENTIVO ----------
+  let PP=newSheet("Plan preventivo");
+  [24,13,12,12,12,3,3,14,11,11,11].forEach((w,i)=>PP.getColumn(i+2).width=w);
+  bar(PP,2,"PLAN DE MANTENIMIENTO PREVENTIVO"); sub(PP,3,"Equipos con preventivo vencido por ubicacion, criticidad y tipo.");
+  PP.getCell("B5").value="Vencidos por ubicacion"; PP.getCell("B5").font=F({bold:true,color:C.carbon});
+  head(PP,6,["Ubicacion","Inventario","Vencidos","% vencido","Alerta"]); rr=7;
+  for(const u of R.ubicRank){const p=u.inv?u.v/u.inv:0; const lv=p>=0.3?"Critico":(p>0?"Atencion":"Al dia"); const col=lv==="Critico"?C.danger:(lv==="Atencion"?C.warn:C.ok);
+    td(PP,rr,2,u.u); td(PP,rr,3,u.inv,{align:"center"}); td(PP,rr,4,u.v,{align:"center"}); td(PP,rr,5,(p*100).toFixed(0)+" %",{align:"center"}); td(PP,rr,6,lv,{align:"center",color:C.white,bg:col}); rr++;}
+  PP.getCell("I5").value="Por criticidad"; PP.getCell("I5").font=F({bold:true,color:C.carbon});
+  head(PP,6,["Criticidad","Equipos","Vencidos","% venc"],9); let r2=7;
+  for(const c of "ABC"){const n=R.critC[c].n,v=R.critC[c].v; td(PP,r2,9,c,{align:"center"});td(PP,r2,10,n,{align:"center"});td(PP,r2,11,v,{align:"center"});td(PP,r2,12,(n?v/n*100:0).toFixed(0)+" %",{align:"center"}); r2++;}
+  PP.getCell("I12").value="Equipos por tipo"; PP.getCell("I12").font=F({bold:true,color:C.carbon});
+  head(PP,13,["Tipo","Equipos","% total"],9); r2=14;
+  for(const t of R.tipoRank){td(PP,r2,9,t.t);td(PP,r2,10,t.n,{align:"center"});td(PP,r2,11,(t.n/R.total*100).toFixed(0)+" %",{align:"center"}); r2++;}
+  await img(PP,svgHBar(R.ubicRank.map(u=>({label:u.u,value:u.v})),{title:"Ubicaciones con vencidos",w:360}),1,rr+1,360,230);
+  await img(PP,svgVStacked(["A","B","C"].map(c=>({label:c,values:[R.critC[c].n-R.critC[c].v,R.critC[c].v]})),[{name:"Al dia",color:C.ok},{name:"Vencido",color:C.danger}],{title:"Criticidad"}),8,21,300,210);
+
+  // ---------- PRIORIZACION POR CRITICIDAD ----------
+  let PR=newSheet("Priorizacion");
+  [28,8,9,9,10,9,3,26,8,9,9,12].forEach((w,i)=>PR.getColumn(i+2).width=w);
+  bar(PR,2,"PRIORIZACION POR CRITICIDAD"); sub(PR,3,"Que equipos atender primero: combina criticidad, fallas, horas paradas y preventivo vencido (base para DMAIC).");
+  PR.getCell("B5").value="Matriz de criticidad (N° de equipos)"; PR.getCell("B5").font=F({bold:true,color:C.carbon});
+  head(PR,6,["Criticidad \\ Fallas","0 fallas","1 falla","2+ fallas"]); rr=7;
+  ["A","B","C"].forEach((c,ci)=>{ td(PR,rr,2,c,{bold:true,align:"center"}); [0,1,2].forEach(col=>{const score=(3-ci)+col; const bg=score>=3?C.danger:(score>=2?C.warn:(R.matriz[c][col]>0?C.ok:C.white)); const co=score>=1&&R.matriz[c][col]>0?C.white:C.ink; td(PR,rr,3+col,R.matriz[c][col],{align:"center",bold:true,bg,color:co}); }); rr++; });
+  if(R.n_fallas){ PR.getCell(`B${rr+1}`).value="Confiabilidad por criticidad"; PR.getCell(`B${rr+1}`).font=F({bold:true,color:C.carbon});
+    head(PR,rr+2,["Criticidad","Equipos","Fallas","MTBF(d)","MTTR(h)","Disp."]); let r3=rr+3;
+    for(const x of R.confByCrit){td(PR,r3,2,x.c,{align:"center"});td(PR,r3,3,x.nEq,{align:"center"});td(PR,r3,4,x.fallas,{align:"center"});td(PR,r3,5,x.mtbf,{align:"center"});td(PR,r3,6,x.mttr,{align:"center"});td(PR,r3,7,(x.disp*100).toFixed(1)+"%",{align:"center"}); r3++;} }
+  PR.getCell("I5").value="Equipos a priorizar (Top 15 por indice)"; PR.getCell("I5").font=F({bold:true,color:C.carbon});
+  head(PR,6,["Equipo · Ubicacion","Crit.","Fallas","Indice","Prioridad"],9); let rp2=7;
+  for(const p of R.prio.slice(0,15)){const col=p.banda==="Alta"?C.danger:(p.banda==="Media"?C.warn:C.ok); const bg=p.banda==="Alta"?C.yellowbg:null;
+    td(PR,rp2,9,`${p.nombre} · ${p.ubic}`,{bg});td(PR,rp2,10,p.crit,{align:"center",bg});td(PR,rp2,11,p.fallas,{align:"center",bg});td(PR,rp2,12,p.idx,{align:"center",bold:true,bg});td(PR,rp2,13,p.banda,{align:"center",color:C.white,bg:col}); rp2++; }
+  PR.getCell(`B${rr+8}`).value="Indice = peso criticidad (A=5,B=3,C=1) x (fallas+1) x (1+horas/24) x (1.3 si vencido)."; PR.getCell(`B${rr+8}`).font=F({italic:true,size:8,color:C.gray});
+  await img(PR,svgHBar(R.prio.slice(0,12).map(p=>({label:p.nombre,value:p.idx})),{title:"Equipos por indice de prioridad (Top 12)",w:420}),1,rr+10,420,250);
+
+  // ---------- FALLAS ----------
+  if(hasFallas){
+  let FA=newSheet("Fallas");
+  [26,10,11,9,9,3,3,22,9,11,11].forEach((w,i)=>FA.getColumn(i+2).width=w);
+  bar(FA,2,"FALLAS Y TIEMPO FUERA DE SERVICIO"); sub(FA,3,"Causas, horas perdidas, evolucion por mes y equipos que mas fallan.");
+  FA.getCell("B5").value="Causas (Pareto)"; FA.getCell("B5").font=F({bold:true,color:C.carbon});
+  head(FA,6,["Causa","N° fallas","Horas","% horas","% acum"]); rr=7;
+  R.pareto.forEach((p,i)=>{const bg=i<R.corte80?C.yellowbg:null; td(FA,rr,2,p.causa,{bg}); td(FA,rr,3,p.n,{align:"center",bg}); td(FA,rr,4,p.h,{align:"center",bg}); td(FA,rr,5,(p.pct*100).toFixed(1)+" %",{align:"center",bg}); td(FA,rr,6,(p.acum*100).toFixed(1)+" %",{align:"center",bg}); rr++;});
+  FA.getCell("I5").value="Fallas y preventivos por mes"; FA.getCell("I5").font=F({bold:true,color:C.carbon});
+  head(FA,6,["Mes","Fallas","Horas","Prev."],9); r2=7;
+  for(const m of R.mesData){td(FA,r2,9,m.lab);td(FA,r2,10,m.n,{align:"center"});td(FA,r2,11,m.h,{align:"center"});td(FA,r2,12,m.p,{align:"center"}); r2++;}
+  const topR=Math.max(rr,r2)+2;
+  FA.getCell(`B${topR}`).value="Equipos que mas fallaron (Top 10)"; FA.getCell(`B${topR}`).font=F({bold:true,color:C.carbon});
+  head(FA,topR+1,["Equipo · Ubicacion","Fallas","Horas","MTBF(d)","MTTR(h)","Disp."]); r2=topR+2;
+  for(const e of R.topEq.slice(0,10)){td(FA,r2,2,`${e.nombre} · ${e.ubic}`);td(FA,r2,3,e.n,{align:"center"});td(FA,r2,4,e.h,{align:"center"});td(FA,r2,5,e.mtbf,{align:"center"});td(FA,r2,6,e.mttr,{align:"center"});td(FA,r2,7,(e.disp*100).toFixed(1)+"%",{align:"center",size:8}); r2++;}
+  await img(FA,svgPareto(R.pareto.map(p=>({label:p.causa,value:p.h,cum:p.acum})),{title:"Pareto de causas",w:380,h:250}),1,r2+1,380,250);
+  await img(FA,svgHBar(R.ubicFail.map(u=>({label:u.u,value:u.h})),{title:"Horas fuera por ubicacion",color:C.danger,w:330}),8,13,330,230);
+  }
+
+  // ---------- CONSUMIBLE Y REPUESTOS ----------
+  if(hasConsSheet){
+  let CO=newSheet("Consumible y repuestos");
+  [14,20,11,10,13,13,13,3,20,10,10,12].forEach((w,i)=>CO.getColumn(i+2).width=w);
+  bar(CO,2,`${R.consNom.toUpperCase()} Y REPUESTOS`); sub(CO,3,`Consumo, equipos sospechosos por consumo repetido y repuestos mas usados.`);
+  let ck=2; if(hasCons){kpi(CO,ck,5,R.consNom.toUpperCase(),R.cons_tot,R.consUni+" total",C.amber2);ck+=3; kpi(CO,ck,5,"CON RECARGA",R.n_recarga,"equipos");ck+=3; kpi(CO,ck,5,"SOSPECHOSOS",R.susp.length,`${R.kg_susp} ${R.consUni}`,C.danger);ck+=3;} if(hasReps){kpi(CO,ck,5,"TIPOS REPUESTO",R.repRank.length,"distintos");}
+  rr=12; r2=12;
+  if(hasCons){ CO.getCell("B10").value=`Equipos que recibieron ${R.consNom.toLowerCase()}`; CO.getCell("B10").font=F({bold:true,color:C.carbon});
+    head(CO,11,["Equipo","Ubicacion",R.consUni,"Recargas","¿Sosp.?"]);
+    for(const c of R.consumo.slice(0,16)){td(CO,rr,2,c.nombre);td(CO,rr,3,c.ubic);td(CO,rr,4,c.kg,{align:"center"});td(CO,rr,5,c.recargas,{align:"center"});td(CO,rr,6,c.susp?"Si":"No",{align:"center",color:C.white,bg:c.susp?C.danger:C.ok}); rr++;}
+    await img(CO,svgHBar(R.consumo.slice(0,12).map(c=>({label:c.nombre,value:c.kg})),{title:R.consNom+" por equipo",w:330}),1,rr+1,330,230); }
+  if(hasReps){ CO.getCell("J10").value="Repuestos mas usados (Top 10)"; CO.getCell("J10").font=F({bold:true,color:C.carbon});
+    head(CO,11,["Repuesto","Veces","Equipos","Ultimo uso"],10);
+    for(const rp of R.repRank.slice(0,10)){td(CO,r2,10,rp.r);td(CO,r2,11,rp.n,{align:"center"});td(CO,r2,12,rp.eq,{align:"center"});td(CO,r2,13,rp.ult,{align:"center"}); r2++;}
+    await img(CO,svgHBar(R.repRank.map(x=>({label:x.r,value:x.n})),{title:"Repuestos mas usados",color:C.amber2,w:330}),9,22,330,230); }
+  }
+
+  // ---------- JORNADAS ----------
+  if(hasJorn){
+  let JO=newSheet("Jornadas");
+  [22,12,12,9,10,15,34].forEach((w,i)=>JO.getColumn(i+2).width=w);
+  bar(JO,2,"JORNADAS DE MANTENIMIENTO"); sub(JO,3,"Visitas de la cuadrilla para hacer preventivos seguidos.");
+  kpi(JO,2,5,"JORNADAS",R.n_jorn,"visitas"); kpi(JO,5,5,"EQUIPOS ATENDIDOS",R.equipos_atend,"en total"); kpi(JO,8,5,"PROMEDIO",R.n_jorn?(R.equipos_atend/R.n_jorn).toFixed(1):"—","por visita");
+  JO.getCell("B10").value="Detalle de jornadas"; JO.getCell("B10").font=F({bold:true,color:C.carbon});
+  head(JO,11,["Jornada","Inicio","Fin","Equipos","Cuadrilla","Tipos atendidos"]); rr=12;
+  for(const j of R.jorn){td(JO,rr,2,j.nombre);td(JO,rr,3,j.ini,{align:"center"});td(JO,rr,4,j.fin,{align:"center"});td(JO,rr,5,j.equipos,{align:"center"});td(JO,rr,6,j.tec);td(JO,rr,7,j.comp,{size:8}); rr++;}
+  JO.getCell(`B${rr+1}`).value="Equipos atendidos por cuadrilla"; JO.getCell(`B${rr+1}`).font=F({bold:true,color:C.carbon});
+  head(JO,rr+2,["Cuadrilla","Jornadas","Equipos"]); r2=rr+3;
+  for(const t of R.tecRank){td(JO,r2,2,t.t);td(JO,r2,3,t.j,{align:"center"});td(JO,r2,4,t.e,{align:"center"}); r2++;}
+  await img(JO,svgHBar(R.jorn.map(j=>({label:j.nombre,value:j.equipos})),{title:"Equipos por jornada",w:360}),1,r2+2,360,230);
+  }
+
+  // ---------- AMEF ----------
+  if(hasAmef){
+  let AM=newSheet("AMEF (NPR)");
+  [26,24,10,10,10,9,12].forEach((w,i)=>AM.getColumn(i+2).width=w);
+  bar(AM,2,"AMEF · PRIORIZACION POR NPR"); sub(AM,3,"NPR = Severidad x Ocurrencia x Deteccion. Mayor NPR = atender primero (base para DMAIC).");
+  head(AM,5,["Modo de falla","Efecto","Sev.","Ocu.","Det.","NPR","Prioridad"]); rr=6;
+  for(const a of R.amef){const prl=a.npr>=125?"Alta":(a.npr>=60?"Media":"Baja"); const col=prl==="Alta"?C.danger:(prl==="Media"?C.warn:C.ok); const bg=a.npr>=125?C.yellowbg:null;
+    td(AM,rr,2,a.modo,{bg});td(AM,rr,3,a.efecto,{bg});td(AM,rr,4,a.S,{align:"center",bg});td(AM,rr,5,a.O,{align:"center",bg});td(AM,rr,6,a.D,{align:"center",bg});td(AM,rr,7,a.npr,{align:"center",bold:true,bg});td(AM,rr,8,prl,{align:"center",color:C.white,bg:col}); rr++;}
+  let acn=0; const tn=R.amef.reduce((s,a)=>s+a.npr,0)||1;
+  await img(AM,svgPareto(R.amef.map(a=>{acn+=a.npr;return{label:a.modo,value:a.npr,cum:acn/tn};}),{title:"Pareto de NPR",w:620,h:270,maxItems:12}),1,rr+1,620,270);
+  }
+
+  // ---------- GUIA ----------
+  let G=newSheet("Guia"); [26,44,30].forEach((w,i)=>G.getColumn(i+2).width=w);
+  bar(G,2,"GUIA: TERMINOS EN SIMPLE"); sub(G,3,"Significado de cada indicador.");
+  head(G,5,["Termino","En palabras simples","Como leerlo"]); rr=6;
+  for(const [a,b,c] of [["Cumplimiento del plan","% de equipos al dia con su preventivo.","Mas alto es mejor."],["MTTR","Horas promedio para reparar una falla.","Mas bajo = mas rapido."],["MTBF","Dias promedio entre fallas.","Mas alto = mas confiable."],["Confiabilidad 30d","Prob. de no fallar en 30 dias.","Mas alto es mejor."],["Indice de prioridad","Criticidad + fallas + horas + vencido en un numero.","Mayor = atender primero."],["Matriz de criticidad","Cruza criticidad con cuanto falla el equipo.","Rojo = critico y repite."],hasFallas?["Pareto","Pocas causas explican la mayoria de las horas.","Ataca las barras altas."]:null,hasAmef?["AMEF / NPR","Severidad x Ocurrencia x Deteccion.","NPR alto = atender primero."]:null,hasCons?["Consumo sospechoso","Equipo con 2+ recargas.","Posible fuga o desgaste."]:null].filter(Boolean)){
+    td(G,rr,2,a,{bold:true});td(G,rr,3,b,{wrap:true});td(G,rr,4,c,{color:C.gray,wrap:true}); G.getRow(rr).height=26; rr++;}
+
+  // ---------- DATOS CRUDOS ----------
+  const addRaw=(name,rows)=>{const ws=wb.addWorksheet("D_"+name,{views:[{showGridLines:true}]}); if(!rows||!rows.length){ws.getCell("A1").value="Sin datos"; return;} const cols=Object.keys(rows[0]); cols.forEach((k,i)=>{const c=ws.getCell(1,i+1); c.value=k; c.font=F({bold:true,color:C.white}); c.fill=fill(C.carbon); ws.getColumn(i+1).width=Math.min(40,Math.max(10,k.length+2));}); rows.forEach((row,ri)=>cols.forEach((k,ci)=>{ws.getCell(ri+2,ci+1).value=row[k];})); ws.autoFilter={from:{row:1,column:1},to:{row:1,column:cols.length}};};
+  if(raw.inventario) addRaw("Inventario",raw.inventario);
+  if(raw.historial) addRaw("Historial",raw.historial);
+  if(raw.lecturas) addRaw("Lecturas",raw.lecturas);
+
+  return wb;
+}
+
+
+/* SVG -> PNG via canvas (navegador) */
+function svgToPng(svg,w,h){return new Promise((resolve,reject)=>{try{const scale=2;const img=new Image();const blob=new Blob([svg],{type:"image/svg+xml;charset=utf-8"});const url=URL.createObjectURL(blob);img.onload=()=>{try{const cv=document.createElement("canvas");cv.width=Math.round(w*scale);cv.height=Math.round(h*scale);const cx=cv.getContext("2d");cx.fillStyle="#fff";cx.fillRect(0,0,cv.width,cv.height);cx.drawImage(img,0,0,cv.width,cv.height);URL.revokeObjectURL(url);cv.toBlob(b=>{const fr=new FileReader();fr.onload=()=>resolve(new Uint8Array(fr.result));fr.onerror=reject;fr.readAsArrayBuffer(b);},"image/png");}catch(e){reject(e);}};img.onerror=(e)=>{URL.revokeObjectURL(url);reject(new Error("svg"));};img.src=url;}catch(e){reject(e);}});}
+return {computeReporte,buildHTML,buildWorkbook,svgToPng,C};
+
+})();
+
 function Analisis({ equipos, equiposActivos, atenciones, lecturas, jornadas, onEliminar, onEditar, amef = {}, onAmef = () => {}, area }) {
   const usaRefReg = !area || area.usaRefrigerante;
   const usaConsReg = !!(area && area.usaConsumible);
@@ -3128,6 +3621,7 @@ function Analisis({ equipos, equiposActivos, atenciones, lecturas, jornadas, onE
 
   /* ---- exportar todo a Excel (carga SheetJS desde CDN, sin dependencias) ---- */
   const [exportando, setExportando] = useState(false);
+  const [expFmt, setExpFmt] = useState(null);
   const cargarXLSX = () => new Promise((resolve, reject) => {
     if (window.XLSX) return resolve(window.XLSX);
     const sc = document.createElement("script");
@@ -3255,6 +3749,56 @@ function Analisis({ equipos, equiposActivos, atenciones, lecturas, jornadas, onE
       alert("No se pudo exportar: " + e.message);
     }
     setExportando(false);
+  };
+
+  /* ---- exportar REPORTE representativo (PDF / Excel con marca y gráficas) ---- */
+  const cargarExcelJS = () => new Promise((resolve, reject) => {
+    if (window.ExcelJS) return resolve(window.ExcelJS);
+    const sc = document.createElement("script");
+    sc.src = "https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js";
+    sc.onload = () => resolve(window.ExcelJS);
+    sc.onerror = () => reject(new Error("No se pudo cargar la librería de Excel (revisa tu conexión)."));
+    document.body.appendChild(sc);
+  });
+  const construirCtx = () => {
+    const mapE = (e) => ({ id: e.id, nombre: e.nombre, gerencia: gerenciaDe(e), tipo: e.tipo, criticidad: e.criticidad, intervaloDias: e.intervaloDias, ultimoPrev: e.ultimoPrev, refrigerante: e.refrigerante });
+    const mapA = (a) => ({ equipoId: a.equipoId, _nombre: nombre(a.equipoId), _gerencia: areaEq(a.equipoId), tipo: a.tipo, causa: a.causa, horasFuera: a.horasFuera, kgGas: a.kgGas, fecha: a.fecha, repuestos: a.repuestos || [] });
+    const mapJ = (j) => { const dg = j.desglose; const tp = Array.isArray(dg) ? dg : ((dg && dg.tipo) || []); return { gerencia: j.gerencia, fechaInicio: j.fechaInicio, fechaFin: j.fechaFin, equiposAtendidos: j.equiposAtendidos, tecnico: j.tecnico, desgloseTipos: tp }; };
+    const cacc = {}; atFiltradas.filter((a) => a.tipo === "correctiva").forEach((a) => { const c = a.causa || "(sin causa)"; (cacc[c] = cacc[c] || { n: 0, h: 0 }); cacc[c].n++; cacc[c].h += +a.horasFuera || 0; });
+    const amefRows = Object.entries(cacc).map(([c, v]) => { const o = oScore(v.n); const sc = amef[c] || {}; const g = sc.g || gSugerida(v.n ? v.h / v.n : 0); const d = sc.d || 5; return { modo: c, efecto: "Parada / baja capacidad", S: g, O: o, D: d }; });
+    return { area: { nombre: (area && area.nombre) || "Área", usaRefrigerante: usaRefReg, consumibleNombre: consNom, consumibleUnidad: consUni, termino: (area && area.termino) || "equipo" }, corteISO: new Date().toISOString().slice(0, 10), equipos: eqAct.map(mapE), atenciones: atFiltradas.map(mapA), jornadas: (jornadas || []).map(mapJ), amefRows };
+  };
+  const exportarReportePDF = () => {
+    if (!equipos.length) { alert("Los datos aún no han cargado. Espera a que la app muestre \"En línea · sincronizado\" y vuelve a intentar."); return; }
+    try {
+      const R = MantaReporte.computeReporte(construirCtx());
+      const html = MantaReporte.buildHTML(R);
+      const ifr = document.createElement("iframe");
+      ifr.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;";
+      document.body.appendChild(ifr);
+      const doc = ifr.contentWindow.document; doc.open(); doc.write(html); doc.close();
+      const go = () => { try { ifr.contentWindow.focus(); ifr.contentWindow.print(); } catch (e) {} setTimeout(() => { try { document.body.removeChild(ifr); } catch (e) {} }, 1500); };
+      setTimeout(go, 500);
+    } catch (e) { alert("No se pudo generar el PDF: " + e.message); }
+  };
+  const exportarReporteExcel = async () => {
+    if (!equipos.length) { alert("Los datos aún no han cargado. Espera a que la app muestre \"En línea · sincronizado\" y vuelve a intentar."); return; }
+    setExpFmt("excel");
+    try {
+      const ExcelJS = await cargarExcelJS();
+      const R = MantaReporte.computeReporte(construirCtx());
+      const areaDe = (id) => { const e = equipoDe(id); return e ? gerenciaDe(e) : ""; };
+      const raw = {
+        inventario: eqAct.map((e) => ({ "Ubicación": gerenciaDe(e), "Código": e.nombre, "Tipo": e.tipo, "Criticidad": e.criticidad, "Frecuencia (días)": e.intervaloDias, "Último preventivo": e.ultimoPrev, "Consumible/gas": e.refrigerante })),
+        historial: atenciones.map((a) => ({ "Fecha": a.fecha, "Ubicación": areaDe(a.equipoId), "Equipo": nombre(a.equipoId), "Tipo": a.tipo === "preventiva" ? "Preventivo" : a.tipo === "revision" ? "Revisión" : "Falla", "Causa": a.causa, "Horas fuera": a.horasFuera, "Consumo": a.kgGas, "Técnico": a.tecnico, "Repuestos": (a.repuestos || []).join(" · ") })),
+        lecturas: (lecturas || []).map((l) => ({ "Fecha": l.fecha, "Equipo": nombre(l.equipoId), "Valor": l.valor, "¿Fuera de rango?": l.fuera ? "Sí" : "No", "Técnico": l.tecnico })),
+      };
+      const wb = await MantaReporte.buildWorkbook(R, ExcelJS, MantaReporte.svgToPng, raw);
+      const buf = await wb.xlsx.writeBuffer();
+      const blob = new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+      const url = URL.createObjectURL(blob); const a = document.createElement("a"); a.href = url; a.download = "Mantta_reporte_" + hoy() + ".xlsx"; document.body.appendChild(a); a.click(); document.body.removeChild(a); setTimeout(() => URL.revokeObjectURL(url), 2000);
+    } catch (e) { alert("No se pudo exportar a Excel: " + e.message); }
+    setExpFmt(null);
   };
 
   if (!equipos.length)
@@ -3651,11 +4195,12 @@ function Analisis({ equipos, equiposActivos, atenciones, lecturas, jornadas, onE
       <section style={{ background: T.panel, border: `1.5px solid ${T.line}`, borderRadius: 8, padding: 16, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
         <div>
           <strong style={{ fontFamily: display, fontSize: 17, textTransform: "uppercase" }}>Exportar reporte para el informe</strong>
-          <div style={{ fontSize: 13, color: T.inkSoft, marginTop: 2 }}>Descarga un Excel con todo el análisis: estado del mantenimiento, inventario por área y criticidad, historial, Pareto, confiabilidad, reincidentes, consumo de gas, jornadas y lecturas. Cada hoja trae filtros por columna.</div>
+          <div style={{ fontSize: 13, color: T.inkSoft, marginTop: 2 }}>Genera el reporte completo del área (resumen en palabras simples, KPIs, Pareto, confiabilidad, AMEF/NPR, consumible, jornadas y definiciones) con gráficas y la marca Mantta. El Excel incluye además las hojas de datos crudos con filtros.</div>
         </div>
-        <button style={{ ...btn(T.ok), opacity: exportando ? 0.6 : 1 }} disabled={exportando} onClick={exportarExcel}>
-          {exportando ? "Generando…" : "⬇ Exportar a Excel"}
-        </button>
+        <div style={{ display: "flex", gap: 8 }}>
+          <button style={{ ...btn(T.ink), opacity: expFmt ? 0.6 : 1 }} disabled={!!expFmt} onClick={exportarReportePDF}>🖨 PDF</button>
+          <button style={{ ...btn(T.ok), opacity: expFmt === "excel" ? 0.6 : 1 }} disabled={!!expFmt} onClick={exportarReporteExcel}>{expFmt === "excel" ? "Generando…" : "⬇ Excel"}</button>
+        </div>
       </section>
     </div>
   );
