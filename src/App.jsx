@@ -197,6 +197,61 @@ const mergeCap = (arr) => {
   return Object.entries(m).map(([capacidad, n]) => ({ capacidad, n })).sort((a, b) => b.n - a.n);
 };
 
+/* ---- etiquetas QR por equipo (generalizado para cualquier área) ---- */
+const QR_CDN = "https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js";
+const cargarQR = () => new Promise((resolve, reject) => {
+  if (window.qrcode) return resolve(window.qrcode);
+  const sc = document.createElement("script");
+  sc.src = QR_CDN;
+  sc.onload = () => resolve(window.qrcode);
+  sc.onerror = () => reject(new Error("No se pudo cargar el generador de QR (revisa tu conexión)."));
+  document.body.appendChild(sc);
+});
+const urlEquipo = (id) => `${window.location.origin}${window.location.pathname}#eq=${id}`;
+const escHTML = (v) => String(v == null ? "" : v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const qrSVG = (qrcode, texto) => {
+  const q = qrcode(0, "M"); q.addData(texto); q.make();
+  const n = q.getModuleCount(); let d = "";
+  for (let r = 0; r < n; r++) { let c = 0; while (c < n) { if (q.isDark(r, c)) { const s0 = c; while (c < n && q.isDark(r, c)) c++; d += `M${s0} ${r}h${c - s0}v1h-${c - s0}z`; } else c++; } }
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-2 -2 ${n + 4} ${n + 4}" shape-rendering="crispEdges"><rect x="-2" y="-2" width="${n + 4}" height="${n + 4}" fill="#fff"/><path d="${d}" fill="#0D1015"/></svg>`;
+};
+async function imprimirEtiquetasQR(lista, nombreArea, tam) {
+  if (!lista.length) { alert("No hay equipos para imprimir."); return; }
+  const qrcode = await cargarQR();
+  const host = window.location.host;
+  const area = escHTML(nombreArea || "Mantenimiento");
+  const chica = tam === "pequena";
+  const tarjetas = lista.map((e) => {
+    const l1 = [e.tipo, chica ? "" : e.capacidad, e.criticidad ? `Crit. ${e.criticidad}` : ""].filter(Boolean).join(" · ");
+    const l2 = (chica ? [e.gerencia] : [e.gerencia, e.ubicacion]).filter((x) => x && String(x).trim()).join(" · ");
+    return `<div class="et"><div class="hd"><b>MANTTA</b><span>${area}</span></div>
+<div class="qr">${qrSVG(qrcode, urlEquipo(e.id))}</div>
+<div class="cod">${escHTML(e.nombre)}</div>
+${l1 ? `<div class="l1">${escHTML(l1)}</div>` : ""}${l2 ? `<div class="l2">${escHTML(l2)}</div>` : ""}
+${chica ? "" : `<div class="fb">Si no escanea, entra a ${escHTML(host)}<br>y busca el código ${escHTML(e.nombre)}</div>`}
+<div class="ft">${chica ? "Escanea para registrar" : "Escanea para registrar mantenimiento"}</div></div>`;
+  }).join("");
+  const W = chica ? 45 : 90, H = chica ? 66 : 128, QW = chica ? 30 : 60;
+  const html = `<!doctype html><html><head><meta charset="utf-8"><title>Etiquetas QR · ${area}</title><style>
+@page{size:A4;margin:10mm}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{margin:0;font-family:Arial,Helvetica,sans-serif;color:#0D1015}
+.grid{display:flex;flex-wrap:wrap;gap:${chica ? 3 : 4}mm}
+.et{width:${W}mm;height:${H}mm;border:0.4mm solid #0D1015;border-radius:${chica ? 2 : 3}mm;overflow:hidden;display:flex;flex-direction:column;align-items:center;break-inside:avoid;page-break-inside:avoid;background:#fff}
+.hd{width:100%;background:#0D1015;color:#fff;display:flex;justify-content:space-between;align-items:center;padding:${chica ? "1.2mm 2mm" : "2.2mm 3.5mm"};font-size:${chica ? 7 : 10}pt}
+.hd b{color:#FFB800}.hd span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:65%}
+.qr{width:${QW}mm;height:${QW}mm;margin-top:${chica ? 2 : 4}mm}.qr svg{width:100%;height:100%;display:block}
+.cod{font-weight:700;font-size:${chica ? 11 : 19}pt;margin-top:${chica ? 1.5 : 3}mm;text-align:center;padding:0 2mm;word-break:break-word}
+.l1,.l2{font-size:${chica ? 6.5 : 9.5}pt;color:#444;text-align:center;padding:0 2mm;margin-top:0.8mm;line-height:1.2}
+.fb{font-size:7pt;color:#888;text-align:center;margin-top:auto;padding:0 3mm 2mm;line-height:1.3}
+.ft{width:100%;background:#FFB800;color:#0D1015;font-weight:700;text-align:center;font-size:${chica ? 6.5 : 9}pt;padding:${chica ? "1.3mm" : "2.4mm"};margin-top:${chica ? "auto" : "0"}}
+</style></head><body><div class="grid">${tarjetas}</div></body></html>`;
+  const ifr = document.createElement("iframe");
+  ifr.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;";
+  document.body.appendChild(ifr);
+  const doc = ifr.contentWindow.document; doc.open(); doc.write(html); doc.close();
+  setTimeout(() => { try { ifr.contentWindow.focus(); ifr.contentWindow.print(); } catch (e) {} setTimeout(() => { try { document.body.removeChild(ifr); } catch (e) {} }, 1500); }, 500);
+}
+
 function estadoEquipo(e) {
   const dias = diasEntre(e.ultimoPrev, hoy());
   const uso = e.intervaloDias > 0 ? dias / e.intervaloDias : 0;
@@ -403,6 +458,9 @@ export default function TPMFMO() {
   const [preseleccion, setPreseleccion] = useState(null); /* equipo elegido desde su tarjeta para registrar falla/preventivo */
   const [focoEquipo, setFocoEquipo] = useState(null); /* saltar a un equipo concreto desde las alertas */
   const [editAtencion, setEditAtencion] = useState(null); /* atención que se está editando */
+  const leerHashEq = () => { try { const m = (window.location.hash || "").match(/eq=([\w-]+)/); return m ? m[1] : null; } catch (e) { return null; } };
+  const [qrPendiente, setQrPendiente] = useState(() => { const h = leerHashEq(); try { if (h) sessionStorage.setItem("mantta-qr", h); return h || sessionStorage.getItem("mantta-qr"); } catch (e) { return h; } });
+  const [qrEquipo, setQrEquipo] = useState(null); /* equipo abierto al escanear su etiqueta */
   const [tab, setTab] = useState("tablero");
   useEffect(() => { try { if (window.innerWidth > 640) return; const nav = document.querySelector(".nav-tabs"); const b = nav && nav.querySelector('button[data-activa="1"]'); if (nav && b) nav.scrollLeft = b.offsetLeft - nav.clientWidth / 2 + b.clientWidth / 2; } catch (e) {} }, [tab]);
   const [tema, setTema] = useState(() => { try { return localStorage.getItem("tpm_tema") || "auto"; } catch (e) { return "auto"; } });
@@ -556,6 +614,19 @@ export default function TPMFMO() {
   useEffect(() => { if (tab === "aires" && area && !area.usaInstalados) setTab("tablero"); if (tab === "inventario" && area && !area.usaInventario) setTab("tablero"); }, [areaActiva]);
 
   const notificar = (m) => { setAviso(m); setTimeout(() => setAviso(null), 2600); };
+  /* ---- QR: abrir el equipo escaneado (#eq=<id>) ---- */
+  useEffect(() => {
+    const f = () => { const h = leerHashEq(); if (h) { try { sessionStorage.setItem("mantta-qr", h); } catch (e) {} setQrPendiente(h); } };
+    window.addEventListener("hashchange", f);
+    return () => window.removeEventListener("hashchange", f);
+  }, []);
+  useEffect(() => {
+    if (!qrPendiente || !usuario) return;
+    const terminar = () => { setQrPendiente(null); try { sessionStorage.removeItem("mantta-qr"); window.history.replaceState(null, "", window.location.pathname + window.location.search); } catch (e) {} };
+    const eq = equipos.find((e) => e.id === qrPendiente);
+    if (eq) { if (eq.areaId && eq.areaId !== areaActiva) cambiarArea(eq.areaId); setQrEquipo(eq); terminar(); }
+    else if (cargado && enLinea && !sincronizando.current) { const t = setTimeout(() => { notificar("Este equipo no pertenece a tu cuenta o ya no existe"); terminar(); }, 2500); return () => clearTimeout(t); }
+  }, [qrPendiente, equipos, usuario, cargado]);
 
   /* confirmación propia (las ventanas nativas del navegador pueden estar bloqueadas) */
   const [confirmacion, setConfirmacion] = useState(null);
@@ -1152,6 +1223,42 @@ export default function TPMFMO() {
         <div style={{ position: "fixed", top: 12, right: 12, zIndex: 50, background: "var(--c-overlay,#141414)", color: "#fff", padding: "10px 16px", borderRadius: 6, fontFamily: mono, fontSize: 13, borderLeft: `5px solid ${T.orange}` }}>{aviso}</div>
       )}
 
+      {qrEquipo && (() => {
+        const eq = equipos.find((x) => x.id === qrEquipo.id) || qrEquipo;
+        const arEq = areas.find((a) => a.id === eq.areaId) || area;
+        const st = estadoEquipo(eq);
+        const falta = Math.max(0, (eq.intervaloDias || 0) - st.dias);
+        const ult = atenciones.filter((a) => a.equipoId === eq.id).sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)))[0];
+        const usaLect = !!((arEq && arEq.mide) || eq.tempMin !== "" || eq.tempMax !== "");
+        const cerrar = () => setQrEquipo(null);
+        const ir = (modo) => { cerrar(); irARegistrar(eq.id, modo); };
+        const det = [eq.tipo, eq.gerencia, eq.ubicacion].filter((x) => x && String(x).trim()).join(" · ");
+        const caja = { flex: "1 1 120px", background: T.bg, border: `1px solid ${T.line}`, borderRadius: 6, padding: "6px 10px" };
+        const mini = { fontFamily: mono, fontSize: 10, color: T.inkSoft, textTransform: "uppercase", letterSpacing: "0.05em" };
+        const grande = { ...btn(T.ok), width: "100%", padding: "12px 8px" };
+        return (
+          <div style={{ position: "fixed", inset: 0, zIndex: 95, background: "rgba(13,13,13,0.6)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }} onClick={cerrar}>
+            <div role="dialog" aria-label={`Equipo escaneado ${eq.nombre}`} style={{ background: T.panel, borderRadius: 10, padding: 20, maxWidth: 440, width: "100%", border: `1.5px solid ${T.orange}`, boxShadow: "0 10px 40px rgba(0,0,0,0.35)" }} onClick={(e) => e.stopPropagation()}>
+              <div style={{ ...mini, color: T.orange }}>Equipo escaneado{arEq && arEq.nombre ? ` · ${arEq.nombre}` : ""}</div>
+              <strong style={{ fontFamily: display, fontSize: 26, display: "block", marginTop: 2, color: T.ink }}>{eq.nombre}</strong>
+              {det && <div style={{ fontSize: 13, color: T.inkSoft, marginTop: 2 }}>{det}</div>}
+              {eq.estado === "retirado" && <div style={{ fontSize: 13, color: T.danger, marginTop: 6 }}>Este equipo está retirado de servicio.</div>}
+              <div style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: "wrap" }}>
+                <div style={caja}><div style={mini}>Próx. preventivo</div><div style={{ fontFamily: mono, fontSize: 16, color: st.color, fontWeight: 700 }}>{falta === 0 ? "Vencido" : `${falta} día${falta === 1 ? "" : "s"}`}</div></div>
+                <div style={caja}><div style={mini}>Última atención</div><div style={{ fontFamily: mono, fontSize: 13, color: T.ink }}>{ult ? `${String(ult.fecha).slice(0, 10).split("-").reverse().slice(0, 2).join("/")} · ${ult.tipo === "correctiva" ? "Corr." : "Prev."}` : "Sin registros"}</div></div>
+              </div>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginTop: 14 }}>
+                <button style={grande} onClick={() => ir("preventiva")}>+ Preventivo</button>
+                <button style={{ ...grande, ...btn(T.danger), width: "100%", padding: "12px 8px" }} onClick={() => ir("correctiva")}>+ Correctivo</button>
+                {usaLect && <button style={{ ...btnGhost(T.orange), width: "100%", padding: "10px 8px" }} onClick={() => ir("lectura")}>Lectura</button>}
+                <button style={{ ...btnGhost(T.inkSoft), width: "100%", padding: "10px 8px", gridColumn: usaLect ? "auto" : "1 / -1" }} onClick={() => { cerrar(); irAEquipo(eq.nombre); }}>Ver ficha</button>
+              </div>
+              <div style={{ textAlign: "center", marginTop: 12 }}><button style={{ ...btnGhost(T.inkSoft), border: "none" }} onClick={cerrar}>Cerrar ✕</button></div>
+            </div>
+          </div>
+        );
+      })()}
+
       {confirmacion && (
         <div style={{ position: "fixed", inset: 0, zIndex: 90, background: "rgba(13,13,13,0.55)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }} onClick={() => setConfirmacion(null)}>
           <div style={{ background: T.panel, borderRadius: 10, padding: 22, maxWidth: 420, width: "100%", borderTop: `6px solid ${T.orange}`, boxShadow: "0 10px 40px rgba(0,0,0,0.35)" }} onClick={(e) => e.stopPropagation()}>
@@ -1686,6 +1793,14 @@ function Equipos({ equipos, atenciones, lecturas, observaciones = [], foco, onAg
   useEffect(() => { if (foco && foco.codigo) { setBusqueda(foco.codigo); if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" }); } }, [foco]);
   const [obsAbierto, setObsAbierto] = useState({});
   const [masAbierto, setMasAbierto] = useState({});
+  const [qrPanel, setQrPanel] = useState(false);
+  const [qrTam, setQrTam] = useState("grande");
+  const [qrImprimiendo, setQrImprimiendo] = useState(false);
+  const imprimirQR = async (lista, tam) => {
+    setQrImprimiendo(true);
+    try { await imprimirEtiquetasQR(lista, area && area.nombre, tam); } catch (err) { alert(err.message); }
+    setQrImprimiendo(false);
+  };
   const usaRefEq = !area || area.usaRefrigerante;
   const [obsTexto, setObsTexto] = useState({});
   const [obsAutor, setObsAutor] = useState({});
@@ -1775,7 +1890,24 @@ function Equipos({ equipos, atenciones, lecturas, observaciones = [], foco, onAg
           />
           <button style={btnGhost(T.inkSoft)} onClick={() => setAbiertas(todasAbiertas)}>Desplegar todo</button>
           <button style={btnGhost(T.inkSoft)} onClick={() => setAbiertas({})}>Contraer todo</button>
+          <button style={btn(T.orange)} aria-expanded={qrPanel} onClick={() => setQrPanel((v) => !v)}>Etiquetas QR</button>
         </div>
+        {qrPanel && (() => {
+          const listaQR = visibles.flatMap((g) => enArea(g));
+          return (
+            <div style={{ marginTop: 10, padding: 12, border: `1.5px dashed ${T.orange}`, borderRadius: 6, display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+              <span style={{ fontSize: 13, color: T.ink, flex: "1 1 220px" }}>
+                Imprime una etiqueta por equipo {q ? "del filtro actual" : "del área"} ({listaQR.length}). Al escanearla con la cámara del celular se abre ese equipo en Mantta.
+              </span>
+              <div role="group" aria-label="Tamaño de etiqueta" style={{ display: "flex", gap: 6 }}>
+                {[["grande", "Grande (2 por fila)"], ["pequena", "Pequeña (4 por fila)"]].map(([k, l]) => (
+                  <button key={k} style={qrTam === k ? btn(T.steel) : btnGhost(T.steel)} aria-pressed={qrTam === k} onClick={() => setQrTam(k)}>{l}</button>
+                ))}
+              </div>
+              <button style={btn(T.orange)} disabled={qrImprimiendo || !listaQR.length} onClick={() => imprimirQR(listaQR, qrTam)}>{qrImprimiendo ? "Generando…" : `Imprimir ${listaQR.length}`}</button>
+            </div>
+          );
+        })()}
         <p style={{ fontFamily: mono, fontSize: 12, color: T.inkSoft, margin: "8px 0 0" }}>
           {totalVisibles} equipo{totalVisibles === 1 ? "" : "s"} en {visibles.length} área{visibles.length === 1 ? "" : "s"}{q ? ` que coinciden con “${busqueda}”` : ""}
         </p>
@@ -1872,6 +2004,7 @@ function Equipos({ equipos, atenciones, lecturas, observaciones = [], foco, onAg
                         {masAbierto[e.id] && (
                           <div style={{ marginTop: 8, paddingTop: 8, borderTop: `1px dashed ${T.line}`, display: "flex", gap: 8, flexWrap: "wrap" }}>
                             {puede && <button style={btnGhost(T.steel)} onClick={() => abrirEdicion(e)}>Editar</button>}
+                            <button style={btnGhost(T.orange)} disabled={qrImprimiendo} onClick={() => imprimirQR([e], "grande")}>Etiqueta QR</button>
                             {puede && onReemplazar && <button style={btnGhost(T.frio)} onClick={() => abrirReemplazo(e)}>Reemplazar</button>}
                             {!pend.length && !verObs && <button style={btnGhost(T.inkSoft)} onClick={() => setObsAbierto({ ...obsAbierto, [e.id]: true })}>Anotar pendiente</button>}
                             {puede && <button style={btnGhost(T.danger)} onClick={() => onEliminar(e.id)}>Eliminar</button>}
