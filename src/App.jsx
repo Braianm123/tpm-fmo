@@ -264,7 +264,7 @@ function Ayuda({ texto }) {
 }
 
 const Field = ({ label, ayuda, children, ancho }) => (
-  <label style={{ display: "flex", flexDirection: "column", gap: 4, flex: 1, minWidth: ancho || 130 }}>
+  <label style={{ display: "flex", flexDirection: "column", justifyContent: "flex-end", gap: 4, flex: 1, minWidth: ancho || 130 }}>
     <span style={{ fontSize: 11, fontWeight: 600, letterSpacing: "0.06em", textTransform: "uppercase", color: T.inkSoft }}>
       {label}{ayuda && <Ayuda texto={ayuda} />}
     </span>
@@ -384,6 +384,7 @@ export default function TPMFMO() {
   const [perfil, setPerfil] = useState(null); /* { rol, orgId, nombre } del usuario que inició sesión */
   const [autListo, setAutListo] = useState(false);
   const [cuentaOpen, setCuentaOpen] = useState(false); /* modal Mi cuenta */
+  const [menuAbierto, setMenuAbierto] = useState(false); /* menu del encabezado en movil */
   const [recuperando, setRecuperando] = useState(false); /* pantalla de nueva contraseña (enlace de recuperación) */
   const [equipos, setEquipos] = useState([]);
   const [atenciones, setAtenciones] = useState([]);
@@ -394,6 +395,7 @@ export default function TPMFMO() {
   const [ordenes, setOrdenes] = useState([]);
   const [amef, setAmef] = useState({});
   const [areas, setAreas] = useState([]); /* áreas de trabajo de la empresa */
+  const [areasError, setAreasError] = useState(null); /* fallo al cargar áreas (no confundir con "no hay áreas") */
   const [recursos, setRecursos] = useState([]); /* inventario de recursos por área */
   const [areaActiva, setAreaActiva] = useState(() => { try { return localStorage.getItem("tpm-fmo-area") || null; } catch (e) { return null; } });
   const [miembros, setMiembros] = useState([]); /* perfiles de la empresa (gestión de usuarios) */
@@ -402,6 +404,7 @@ export default function TPMFMO() {
   const [focoEquipo, setFocoEquipo] = useState(null); /* saltar a un equipo concreto desde las alertas */
   const [editAtencion, setEditAtencion] = useState(null); /* atención que se está editando */
   const [tab, setTab] = useState("tablero");
+  useEffect(() => { try { if (window.innerWidth > 640) return; const nav = document.querySelector(".nav-tabs"); const b = nav && nav.querySelector('button[data-activa="1"]'); if (nav && b) nav.scrollLeft = b.offsetLeft - nav.clientWidth / 2 + b.clientWidth / 2; } catch (e) {} }, [tab]);
   const [tema, setTema] = useState(() => { try { return localStorage.getItem("tpm_tema") || "auto"; } catch (e) { return "auto"; } });
   const cambiarTema = (t) => { setTema(t); try { localStorage.setItem("tpm_tema", t); } catch (e) {} };
   const [aviso, setAviso] = useState(null);
@@ -518,7 +521,8 @@ export default function TPMFMO() {
         } catch (e5) { /* tabla amef_scores aún no creada */ }
         try {
           const ar = await supabase.from("areas").select("*").order("orden").order("creado");
-          if (!ar.error && ar.data) { const lista = ar.data.map(deAreaDB); setAreas(lista); if (lista.length && (!areaActiva || !lista.some((x) => x.id === areaActiva))) { setAreaActiva(lista[0].id); try { localStorage.setItem("tpm-fmo-area", lista[0].id); } catch (e) {} } }
+          if (ar.error && !/42P01|PGRST20|does not exist/i.test(String(ar.error.code || "") + " " + String(ar.error.message || ""))) setAreasError(ar.error.message || "No se pudieron cargar las áreas.");
+          if (!ar.error && ar.data) { setAreasError(null); const lista = ar.data.map(deAreaDB); setAreas(lista); if (lista.length && (!areaActiva || !lista.some((x) => x.id === areaActiva))) { setAreaActiva(lista[0].id); try { localStorage.setItem("tpm-fmo-area", lista[0].id); } catch (e) {} } }
         } catch (e6) { /* tabla areas aún no creada (multi-área sin activar) */ }
         try {
           const rc = await supabase.from("recursos").select("*").order("nombre");
@@ -913,6 +917,14 @@ export default function TPMFMO() {
     } catch (er) { notificar("No se pudo crear la invitación"); }
   };
 
+  const recargarAreas = async () => {
+    try {
+      const ar = await supabase.from("areas").select("*").order("orden").order("creado");
+      if (ar.error) { setAreasError(ar.error.message || "No se pudieron cargar las áreas."); return; }
+      const lista = (ar.data || []).map(deAreaDB); setAreas(lista); setAreasError(null);
+      if (lista.length && (!areaActiva || !lista.some((x) => x.id === areaActiva))) { setAreaActiva(lista[0].id); try { localStorage.setItem("tpm-fmo-area", lista[0].id); } catch (e) {} }
+    } catch (e) { setAreasError("Sin conexión. Revisa tu internet e intenta de nuevo."); }
+  };
   const crearArea = async (a) => {
     try {
       const payload = aAreaDB({ ...a, id: uid() }, perfil?.orgId);
@@ -1036,19 +1048,19 @@ export default function TPMFMO() {
         :root{--c-bg:#F2F2F0;--c-panel:#FFFFFF;--c-ink:#141414;--c-inkSoft:#5C5C58;--c-line:#DAD9D4;--c-steel:#4A4A46;--c-frio:#B98600;--c-orange:#FFB800;--c-ok:#2E8B57;--c-warn:#D9A404;--c-danger:#C1272D;--c-inpbg:#FAFBFC;--c-soft:#F4F8FB;--c-soft2:#F5F7F9;--c-warnbg:#FFF7E0;--c-overlay:#141414;}
         [data-theme="oscuro"]{--c-bg:#15150F;--c-panel:#201F17;--c-ink:#F2F2EC;--c-inkSoft:#A6A59A;--c-line:#33322A;--c-steel:#A6A59A;--c-frio:#E0A72E;--c-orange:#FFB800;--c-ok:#3DAF6E;--c-warn:#E0B020;--c-danger:#E0565B;--c-inpbg:#1C1B14;--c-soft:#262318;--c-soft2:#232219;--c-warnbg:#3A3115;--c-overlay:#141414;}
         @media (prefers-color-scheme: dark){[data-theme="auto"]{--c-bg:#15150F;--c-panel:#201F17;--c-ink:#F2F2EC;--c-inkSoft:#A6A59A;--c-line:#33322A;--c-steel:#A6A59A;--c-frio:#E0A72E;--c-orange:#FFB800;--c-ok:#3DAF6E;--c-warn:#E0B020;--c-danger:#E0565B;--c-inpbg:#1C1B14;--c-soft:#262318;--c-soft2:#232219;--c-warnbg:#3A3115;--c-overlay:#141414;}}
-        input:focus, select:focus { border-color: ${T.steel} !important; }\n        @media (max-width: 640px) { .logo-fmo { height: 44px !important; } .fila-alerta-ubic { display: none !important; } } @media (min-width: 641px) { .fila-alerta-ubic-movil { display: none !important; } }`}</style>
+        input:focus, select:focus { border-color: ${T.steel} !important; }\n        @media (max-width: 640px) { .logo-fmo { height: 44px !important; } .fila-alerta-ubic { display: none !important; } } @media (min-width: 641px) { .fila-alerta-ubic-movil { display: none !important; } }\n        .hdr-menu-btn, .hdr-menu-panel, .hdr-estado-movil, .tm-num, .tm-prio-movil { display: none; } .nav-tabs::-webkit-scrollbar { display: none; }\n        @media (max-width: 640px) { .app-header { padding: 10px 12px 0 !important; } .hdr-titulo { font-size: 24px !important; } .hdr-sub { display: none !important; } .hdr-logo img { width: 30px !important; height: 30px !important; } .hdr-logo { gap: 9px !important; } .hdr-ctrls { display: none !important; } .hdr-menu-btn { display: inline-flex !important; } .hdr-estado-movil { display: inline-block !important; } .hdr-menu-panel { display: flex !important; } .hdr-espacio { height: 8px !important; } .nav-tabs { flex-wrap: nowrap !important; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; gap: 0 !important; margin: 0 -12px; padding: 0 6px; } .nav-tabs > button { white-space: nowrap; padding: 9px 11px !important; font-size: 14px !important; flex-shrink: 0; } .tabla-movil thead { display: none; } .tabla-movil, .tabla-movil tbody { display: block; width: 100%; } .tabla-movil tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 10px; padding: 10px 12px; border: 1.5px solid var(--c-line,#DAD9D4) !important; border-radius: 8px; margin-bottom: 8px; } .tabla-movil.tm-4 tr { grid-template-columns: repeat(4, minmax(0, 1fr)); } .tabla-movil.tm-2 tr { grid-template-columns: repeat(2, minmax(0, 1fr)); } .tabla-movil td { display: flex; flex-direction: column; justify-content: flex-start; padding: 0 !important; border: none !important; white-space: normal !important; min-width: 0 !important; width: auto !important; text-align: left !important; } .tabla-movil td::before { content: attr(data-label); font-size: 10px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--c-inkSoft,#6B6A64); margin-bottom: 2px; font-family: inherit; } .tabla-movil td.tm-titulo { grid-column: 1 / -1; flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; font-size: 15px; } .tabla-movil td.tm-titulo::before, .tabla-movil td.tm-full::before { display: none; } .tabla-movil td.tm-full { grid-column: 1 / -1; } .tabla-movil td.tm-oculto { display: none !important; } .hist-acc { padding: 0 14px 10px !important; } .tm-num { display: inline; } .tm-prio-movil { display: inline-block; } .tabla-movil .tm-val { display: inline-block; padding-top: 8px; font-size: 15px; } }`}</style>
 
-      <header style={{ background: "#0D1015", color: "#fff", padding: "16px 16px 0" }}>
+      <header className="app-header" style={{ background: "#0D1015", color: "#fff", padding: "16px 16px 0" }}>
         <div style={{ maxWidth: 900, margin: "0 auto" }}>
           <div>
             <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-              <span style={{ display: "inline-flex", alignItems: "center", gap: 12 }}>
+              <span className="hdr-logo" style={{ display: "inline-flex", alignItems: "center", gap: 12 }}>
                 <IsoMantta size={46} />
-                <h1 style={{ fontFamily: display, fontWeight: 700, fontSize: 32, margin: 0, letterSpacing: "0.02em", textTransform: "uppercase", lineHeight: 1 }}>
-                  MANTTA <span style={{ color: T.orange }}>· Mantenimiento Preventivo</span>
+                <h1 className="hdr-titulo" style={{ fontFamily: display, fontWeight: 700, fontSize: 32, margin: 0, letterSpacing: "0.02em", textTransform: "uppercase", lineHeight: 1 }}>
+                  MANTTA <span className="hdr-sub" style={{ color: T.orange }}>· Mantenimiento Preventivo</span>
                 </h1>
               </span>
-              <span style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: 12, flexWrap: "wrap", justifyContent: "flex-end" }}>
+              <span className="hdr-ctrls" style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: 12, flexWrap: "wrap", justifyContent: "flex-end" }}>
                 <span style={{ display: "inline-flex", border: "1px solid #3A3A37", borderRadius: 6, overflow: "hidden" }}>
                   {[["claro", "Claro"], ["oscuro", "Oscuro"], ["auto", "Auto"]].map(([k, l]) => (
                     <button key={k} onClick={() => cambiarTema(k)}
@@ -1078,12 +1090,52 @@ export default function TPMFMO() {
                   Salir
                 </button>
               </span>
+              <span className="hdr-estado-movil" title={enLinea ? (pendientes ? `Subiendo ${pendientes}` : "En línea · sincronizado") : `Sin conexión · ${pendientes} por subir`}
+                style={{ marginLeft: "auto", width: 10, height: 10, borderRadius: 5, background: enLinea ? (pendientes ? "#E0B020" : "#3DAF6E") : "#E0565B", boxShadow: "0 0 0 3px rgba(255,255,255,0.06)" }} />
+              <button className="hdr-menu-btn" aria-label={menuAbierto ? "Cerrar menú" : "Abrir menú"} onClick={() => setMenuAbierto((v) => !v)}
+                style={{ background: menuAbierto ? T.orange : "transparent", color: menuAbierto ? "#141414" : "#fff", border: "1px solid #3A3A37", borderRadius: 6, width: 38, height: 34, alignItems: "center", justifyContent: "center", fontSize: 18, lineHeight: 1, cursor: "pointer" }}>
+                {menuAbierto ? "✕" : "☰"}
+              </button>
             </div>
+            {menuAbierto && (
+              <div className="hdr-menu-panel" style={{ flexDirection: "column", gap: 12, marginTop: 12, padding: 12, border: "1px solid #2A2D33", borderRadius: 8, background: "#151820" }}>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+                  <span style={{ fontFamily: display, fontSize: 12, letterSpacing: "0.06em", textTransform: "uppercase", color: "#8C8C86" }}>Tema</span>
+                  <span style={{ display: "inline-flex", border: "1px solid #3A3A37", borderRadius: 6, overflow: "hidden" }}>
+                    {[["claro", "Claro"], ["oscuro", "Oscuro"], ["auto", "Auto"]].map(([k, l]) => (
+                      <button key={k} onClick={() => cambiarTema(k)}
+                        style={{ background: tema === k ? T.orange : "transparent", color: tema === k ? "#141414" : "#B5B5B0", border: "none", padding: "6px 12px", fontFamily: display, fontSize: 13, letterSpacing: "0.04em", textTransform: "uppercase", cursor: "pointer" }}>
+                        {l}
+                      </button>
+                    ))}
+                  </span>
+                </div>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+                  <span style={{ fontFamily: display, fontSize: 12, letterSpacing: "0.06em", textTransform: "uppercase", color: "#8C8C86" }}>Estado</span>
+                  <span style={{ fontFamily: mono, fontSize: 11, padding: "3px 8px", borderRadius: 4, background: enLinea ? "rgba(46,139,87,0.3)" : "rgba(193,39,45,0.35)", color: enLinea ? "#7FD9A4" : "#F5A3A6" }}>
+                    {enLinea ? (pendientes ? `En línea · subiendo ${pendientes}…` : "En línea · sincronizado") : `Sin conexión · ${pendientes} por subir`}
+                  </span>
+                </div>
+                <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", borderTop: "1px solid #2A2D33", paddingTop: 12 }}>
+                  {rolLabel && (
+                    <span style={{ fontFamily: display, fontSize: 12, letterSpacing: "0.04em", textTransform: "uppercase", padding: "5px 9px", borderRadius: 4, background: "rgba(255,184,0,0.16)", color: T.orange, border: "1px solid rgba(255,184,0,0.4)" }}>{rolLabel}</span>
+                  )}
+                  <button onClick={() => { setMenuAbierto(false); setCuentaOpen(true); }}
+                    style={{ marginLeft: "auto", background: "transparent", border: "1px solid #5C5C58", color: "#E5E5E0", borderRadius: 4, padding: "6px 12px", fontFamily: display, fontSize: 13, letterSpacing: "0.04em", textTransform: "uppercase", cursor: "pointer" }}>
+                    Mi cuenta
+                  </button>
+                  <button onClick={() => { setMenuAbierto(false); cerrarSesion(); }}
+                    style={{ background: "transparent", border: "1px solid #5C5C58", color: "#E5E5E0", borderRadius: 4, padding: "6px 12px", fontFamily: display, fontSize: 13, letterSpacing: "0.04em", textTransform: "uppercase", cursor: "pointer" }}>
+                    Salir
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
-          <div style={{ height: 14 }} />
-          <nav style={{ display: "flex", gap: 2, flexWrap: "wrap" }}>
+          <div className="hdr-espacio" style={{ height: 14 }} />
+          <nav className="nav-tabs" style={{ display: "flex", gap: 2, flexWrap: "wrap" }}>
             {tabs.map(([k, lbl]) => (
-              <button key={k} onClick={() => setTab(k)}
+              <button key={k} data-activa={tab === k ? "1" : "0"} onClick={() => { setTab(k); setMenuAbierto(false); }}
                 style={{ padding: "10px 14px", background: tab === k ? T.bg : "transparent", color: tab === k ? T.ink : "#B5B5B0", border: "none", borderRadius: "8px 8px 0 0", fontFamily: display, fontWeight: 600, fontSize: 16, letterSpacing: "0.05em", textTransform: "uppercase", cursor: "pointer" }}>
                 {lbl}
                 {k === "tablero" && nAlertas > 0 && (
@@ -1137,7 +1189,7 @@ export default function TPMFMO() {
         {tab === "diario" && <Diario equipos={equiposF} atenciones={atencionesF} lecturas={lecturasF} jornadas={jornadasF} aires={airesF} />}
         {tab === "analisis" && <Analisis equipos={equiposF} equiposActivos={equiposActivos} atenciones={atencionesF} lecturas={lecturasF} jornadas={jornadasF} onEliminar={eliminarAtencion} onEditar={pedirEditarAtencion} amef={amef} onAmef={guardarAmef} area={area} />}
         {tab === "usuarios" && permisos.admin && <Usuarios miembros={miembros} invitaciones={invitaciones} yoId={usuario.id} onRol={cambiarRolMiembro} onQuitar={quitarMiembro} onInvitar={invitarUsuario} onCancelar={cancelarInvitacion} onRenombrar={renombrarMiembro} />}
-        {tab === "areas" && permisos.admin && <Areas areas={areas} activa={areaActiva} onCrear={crearArea} onActualizar={actualizarArea} onEliminar={eliminarArea} onSeleccionar={cambiarArea} />}
+        {tab === "areas" && permisos.admin && <Areas areas={areas} error={areasError} onReintentar={recargarAreas} activa={areaActiva} onCrear={crearArea} onActualizar={actualizarArea} onEliminar={eliminarArea} onSeleccionar={cambiarArea} />}
         {tab === "guia" && <Guia onVaciar={vaciarTodo} onReal={cargarReal} />}
       </main>
     </div>
@@ -1500,11 +1552,11 @@ function Tablero({ equipos, atenciones, lecturas, observaciones = [], alertasPre
               <div key={g} style={{ marginBottom: 10, border: `1.5px solid ${T.line}`, borderRadius: 8, background: T.panel, overflow: "hidden" }}>
                 <button
                   onClick={() => setAbiertas({ ...abiertas, [g]: !abiertas[g] })}
-                  style={{ width: "100%", display: "flex", alignItems: "center", gap: 10, padding: "12px 14px", background: nRojo + nTemp > 0 ? "rgba(193,39,45,0.05)" : nAmar > 0 ? "rgba(217,164,4,0.06)" : nPend > 0 ? "rgba(74,74,70,0.07)" : T.panel, border: "none", cursor: "pointer", textAlign: "left", fontFamily: body }}
+                  style={{ width: "100%", display: "flex", flexWrap: "wrap", rowGap: 6, alignItems: "center", gap: 10, padding: "12px 14px", background: nRojo + nTemp > 0 ? "rgba(193,39,45,0.05)" : nAmar > 0 ? "rgba(217,164,4,0.06)" : nPend > 0 ? "rgba(74,74,70,0.07)" : T.panel, border: "none", cursor: "pointer", textAlign: "left", fontFamily: body }}
                 >
                   <span style={{ fontFamily: mono, fontSize: 15, color: T.steel, width: 16, flexShrink: 0 }}>{abierta ? "▼" : "▶"}</span>
-                  <strong style={{ fontFamily: display, fontSize: 19, textTransform: "uppercase", color: T.ink, flex: 1 }}>{g}</strong>
-                  <span style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", justifyContent: "flex-end" }}>
+                  <strong style={{ fontFamily: display, fontSize: 19, textTransform: "uppercase", color: T.ink, flex: "1 1 150px", minWidth: 0 }}>{g}</strong>
+                  <span style={{ marginLeft: "auto", display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", justifyContent: "flex-end" }}>
                     <span style={{ fontFamily: mono, fontSize: 12, color: T.inkSoft }}>{grupos[g].length} equipo{grupos[g].length === 1 ? "" : "s"}</span>
                     {nRojo > 0 && <span style={{ fontFamily: mono, fontSize: 12, fontWeight: 700, color: "#fff", background: T.danger, borderRadius: 10, padding: "1px 8px" }}>{nRojo} urgente{nRojo === 1 ? "" : "s"}</span>}
                     {nAmar > 0 && <span style={{ fontFamily: mono, fontSize: 12, fontWeight: 700, color: T.ink, background: T.warn, borderRadius: 10, padding: "1px 8px" }}>{nAmar} próximo{nAmar === 1 ? "" : "s"}</span>}
@@ -1570,7 +1622,7 @@ function FichaCampos({ f, set, gerenciasExistentes, idLista, area }) {
       <Field label="Tipo">
         <select style={inputStyle} value={f.tipo} onChange={set("tipo")}>{(f.tipo && !tiposFicha.includes(f.tipo) ? [f.tipo, ...tiposFicha] : tiposFicha).map((t) => <option key={t}>{t}</option>)}</select>
       </Field>
-      <Field label="Área / Gerencia" ayuda="La gerencia o área de Ferrominera donde está el equipo. El tablero agrupa los equipos por este campo. Escribe el nombre o elige uno ya usado en la lista para mantener los nombres uniformes.">
+      <Field label="Área / Gerencia" ayuda="La gerencia, área o sector de la empresa donde está el equipo. El tablero agrupa los equipos por este campo. Escribe el nombre o elige uno ya usado en la lista para mantener los nombres uniformes.">
         <>
           <input style={inputStyle} list={idLista} value={f.gerencia} onChange={set("gerencia")} placeholder="Edif. Administrativo Sede" />
           <datalist id={idLista}>
@@ -1582,7 +1634,7 @@ function FichaCampos({ f, set, gerenciasExistentes, idLista, area }) {
         <input style={inputStyle} value={f.ubicacion} onChange={set("ubicacion")} placeholder="Piso 2 · oficina de planificación" />
       </Field>
       <Field label="Marca / modelo (opcional)">
-        <input style={inputStyle} value={f.marcaModelo} onChange={set("marcaModelo")} placeholder="Carrier 38QRF24" />
+        <input style={inputStyle} value={f.marcaModelo} onChange={set("marcaModelo")} placeholder={usaRef ? "Carrier 38QRF24" : "Marca y modelo"} />
       </Field>
       <Field label="Serial (opcional)" ayuda="Número de serie de fábrica que aparece en la placa del equipo. Útil para garantías y pedidos de repuestos. No todos los equipos lo tienen registrado — se puede completar después al visitarlos.">
         <input style={inputStyle} value={f.serial} onChange={set("serial")} placeholder="5804K05926" />
@@ -1596,12 +1648,12 @@ function FichaCampos({ f, set, gerenciasExistentes, idLista, area }) {
         <input style={inputStyle} type="number" min="1960" max="2030" value={f.anio} onChange={set("anio")} placeholder="2015" />
       </Field>
       <Field label="Capacidad (opcional)">
-        <input style={inputStyle} value={f.capacidad} onChange={set("capacidad")} placeholder="24.000 BTU" />
+        <input style={inputStyle} value={f.capacidad} onChange={set("capacidad")} placeholder={usaRef ? "24.000 BTU" : "Ej: 5 HP, 200 L/min"} />
       </Field>
-      <Field label="Criticidad" ayuda="A: su falla afecta operaciones o áreas sensibles (sala eléctrica, servidores, comedor). B: afecta confort. C: hay respaldo o impacto menor.">
+      <Field label="Criticidad" ayuda="A: su falla detiene la operación o afecta áreas sensibles. B: afecta el rendimiento o la comodidad. C: hay respaldo o el impacto es menor.">
         <select style={inputStyle} value={f.criticidad} onChange={set("criticidad")}>{CRITICIDAD.map((c) => <option key={c}>{c}</option>)}</select>
       </Field>
-      <Field label="Preventivo cada (días)" ayuda="Frecuencia del preventivo en días calendario. Referencias: splits y centrales 90 días; precisión y cavas críticas 30–60.">
+      <Field label="Preventivo cada (días)" ayuda="Frecuencia del preventivo en días calendario. Referencia: 90 días para equipos de uso normal; 30 a 60 para los críticos.">
         <input style={inputStyle} type="number" min="1" value={f.intervaloDias} onChange={set("intervaloDias")} />
       </Field>
       <Field label="Último preventivo">
@@ -1633,6 +1685,8 @@ function Equipos({ equipos, atenciones, lecturas, observaciones = [], foco, onAg
   const [histAbierto, setHistAbierto] = useState({});
   useEffect(() => { if (foco && foco.codigo) { setBusqueda(foco.codigo); if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" }); } }, [foco]);
   const [obsAbierto, setObsAbierto] = useState({});
+  const [masAbierto, setMasAbierto] = useState({});
+  const usaRefEq = !area || area.usaRefrigerante;
   const [obsTexto, setObsTexto] = useState({});
   const [obsAutor, setObsAutor] = useState({});
   const [verResueltas, setVerResueltas] = useState({});
@@ -1739,11 +1793,11 @@ function Equipos({ equipos, atenciones, lecturas, observaciones = [], foco, onAg
           <div key={g} style={{ border: `1.5px solid ${T.line}`, borderRadius: 8, background: T.panel, overflow: "hidden" }}>
             <button
               onClick={() => setAbiertas({ ...abiertas, [g]: !abiertas[g] })}
-              style={{ width: "100%", display: "flex", alignItems: "center", gap: 10, padding: "12px 14px", background: nRojo > 0 ? "rgba(193,39,45,0.05)" : nAmar > 0 ? "rgba(217,164,4,0.06)" : T.panel, border: "none", cursor: "pointer", textAlign: "left", fontFamily: body }}
+              style={{ width: "100%", display: "flex", flexWrap: "wrap", rowGap: 6, alignItems: "center", gap: 10, padding: "12px 14px", background: nRojo > 0 ? "rgba(193,39,45,0.05)" : nAmar > 0 ? "rgba(217,164,4,0.06)" : T.panel, border: "none", cursor: "pointer", textAlign: "left", fontFamily: body }}
             >
               <span style={{ fontFamily: mono, fontSize: 15, color: T.steel, width: 16, flexShrink: 0 }}>{abierta ? "▼" : "▶"}</span>
-              <strong style={{ fontFamily: display, fontSize: 19, textTransform: "uppercase", color: T.ink, flex: 1 }}>{g}</strong>
-              <span style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", justifyContent: "flex-end" }}>
+              <strong style={{ fontFamily: display, fontSize: 19, textTransform: "uppercase", color: T.ink, flex: "1 1 150px", minWidth: 0 }}>{g}</strong>
+              <span style={{ marginLeft: "auto", display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", justifyContent: "flex-end" }}>
                 <span style={{ fontFamily: mono, fontSize: 12, color: T.inkSoft }}>{grupos[g].length} equipo{grupos[g].length === 1 ? "" : "s"}</span>
                 {nRojo > 0 && <span style={{ fontFamily: mono, fontSize: 12, fontWeight: 700, color: "#fff", background: T.danger, borderRadius: 10, padding: "1px 8px" }}>{nRojo} urgente{nRojo === 1 ? "" : "s"}</span>}
                 {nAmar > 0 && <span style={{ fontFamily: mono, fontSize: 12, fontWeight: 700, color: T.ink, background: T.warn, borderRadius: 10, padding: "1px 8px" }}>{nAmar} próximo{nAmar === 1 ? "" : "s"}</span>}
@@ -1789,7 +1843,7 @@ function Equipos({ equipos, atenciones, lecturas, observaciones = [], foco, onAg
                           {e.tipo}{e.marcaModelo ? ` · ${e.marcaModelo}` : ""}{e.capacidad ? ` · ${e.capacidad}` : ""} · {e.ubicacion}
                         </div>
                         <div style={{ fontFamily: mono, fontSize: 13, color: T.inkSoft }}>
-                          Gas: {e.refrigerante}{e.serial ? ` · S/N ${e.serial}` : ""}{ed != null ? ` · ${ed} años de servicio` : ""}
+                          {[usaRefEq && e.refrigerante ? `Gas: ${e.refrigerante}` : "", e.serial ? `S/N ${e.serial}` : "", ed != null ? `${ed} años de servicio` : ""].filter(Boolean).join(" · ")}
                         </div>
 
                         <div style={{ marginTop: 10, display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(110px, 1fr))", gap: 8, fontFamily: mono, fontSize: 13 }}>
@@ -1801,18 +1855,28 @@ function Equipos({ equipos, atenciones, lecturas, observaciones = [], foco, onAg
                         </div>
 
                         <div style={{ marginTop: 10, display: "flex", gap: 8, flexWrap: "wrap" }}>
-                          {puede && <button style={btnGhost(T.steel)} onClick={() => abrirEdicion(e)}>Editar</button>}
-                          {puede && onReemplazar && <button style={btnGhost(T.frio)} onClick={() => abrirReemplazo(e)}>Reemplazar</button>}
-                          <button style={btnGhost(T.danger)} onClick={() => onRegistrar(e.id, "correctiva")}>+ Correctivo</button>
                           <button style={btnGhost(T.ok)} onClick={() => onRegistrar(e.id, "preventiva")}>+ Preventivo</button>
-                          <button style={{ ...btnGhost(pend.length > 0 ? T.warn : T.inkSoft) }} onClick={() => setObsAbierto({ ...obsAbierto, [e.id]: !verObs })}>
-                            {verObs ? "Ocultar pendientes" : `Pendientes (${pend.length})`}
-                          </button>
+                          <button style={btnGhost(T.danger)} onClick={() => onRegistrar(e.id, "correctiva")}>+ Correctivo</button>
                           <button style={btnGhost(T.inkSoft)} onClick={() => setHistAbierto({ ...histAbierto, [e.id]: !verHist })}>
                             {verHist ? "Ocultar historial" : `Historial (${hist.length})`}
                           </button>
-                          {puede && <button style={btnGhost(T.inkSoft)} onClick={() => onEliminar(e.id)}>Eliminar</button>}
+                          {(pend.length > 0 || verObs) && (
+                            <button style={{ ...btnGhost(T.warn) }} onClick={() => setObsAbierto({ ...obsAbierto, [e.id]: !verObs })}>
+                              {verObs ? "Ocultar pendientes" : `Pendientes (${pend.length})`}
+                            </button>
+                          )}
+                          <button style={btnGhost(T.steel)} aria-expanded={!!masAbierto[e.id]} onClick={() => setMasAbierto({ ...masAbierto, [e.id]: !masAbierto[e.id] })}>
+                            {masAbierto[e.id] ? "Menos ▴" : "Más ▾"}
+                          </button>
                         </div>
+                        {masAbierto[e.id] && (
+                          <div style={{ marginTop: 8, paddingTop: 8, borderTop: `1px dashed ${T.line}`, display: "flex", gap: 8, flexWrap: "wrap" }}>
+                            {puede && <button style={btnGhost(T.steel)} onClick={() => abrirEdicion(e)}>Editar</button>}
+                            {puede && onReemplazar && <button style={btnGhost(T.frio)} onClick={() => abrirReemplazo(e)}>Reemplazar</button>}
+                            {!pend.length && !verObs && <button style={btnGhost(T.inkSoft)} onClick={() => setObsAbierto({ ...obsAbierto, [e.id]: true })}>Anotar pendiente</button>}
+                            {puede && <button style={btnGhost(T.danger)} onClick={() => onEliminar(e.id)}>Eliminar</button>}
+                          </div>
+                        )}
 
                         {verObs && (
                           <div style={{ marginTop: 10, borderTop: `1px solid ${T.line}`, paddingTop: 8 }}>
@@ -2727,7 +2791,7 @@ function AiresMontados({ aires, onRegistrar, onEliminar, onAlPlan, onActualizar 
   const lista = todos.filter((a) => !q || [a.lugar, a.marca, a.serial, a.codigoVisco, a.capacidad, a.tipo].join(" ").toLowerCase().includes(q));
   const anio = new Date().getFullYear();
   const esteAnio = todos.filter((a) => String(a.fechaMontaje || "").startsWith(String(anio))).length;
-  const porMarca = Object.entries(todos.reduce((acc, a) => { const m = a.marca || "Sin marca"; acc[m] = (acc[m] || 0) + 1; return acc; }, {})).sort((x, y) => y[1] - x[1]);
+  const porMarca = Object.values(todos.reduce((acc, a) => { const raw = String(a.marca || "").trim().replace(/\s+/g, " "); const k = raw ? raw.toLowerCase() : "__sin__"; const lindo = raw ? raw.toLowerCase().replace(/(^|[\s\-\/])([a-záéíóúñ])/g, (m0, p1, c) => p1 + c.toUpperCase()) : "Sin marca"; if (!acc[k]) acc[k] = [lindo, 0]; acc[k][1] += 1; return acc; }, {})).sort((x, y) => y[1] - x[1]);
   const porTipo = Object.entries(todos.reduce((acc, a) => { acc[a.tipo || "Otro"] = (acc[a.tipo || "Otro"] || 0) + 1; return acc; }, {}));
   const chip = { fontFamily: mono, fontSize: 12, padding: "3px 10px", borderRadius: 6, background: T.bg, border: `1px solid ${T.line}` };
 
@@ -3272,15 +3336,15 @@ function buildHTML(R){
        <div class="insight"><h4>Lectura de las jornadas</h4><p>Se realizaron <b>${R.n_jorn} jornadas</b> que atendieron <b>${R.equipos_atend} equipos</b> en total (promedio ${R.n_jorn?fmt(R.equipos_atend/R.n_jorn,1):"—"} por jornada).</p>${R.ubicRank.length?`<p>Donde mas conviene programar la proxima jornada: <b>${R.ubicRank[0].u}</b> (${R.ubicRank[0].v} equipos con preventivo vencido).</p>`:""}<p>Mas jornadas enfocadas en las ubicaciones con mas vencidos es lo que sube el cumplimiento del plan.</p></div></div>`);
 
   // AMEF
-  const amRows=R.amef.map(a=>{const pr=a.npr>=125?"Alta":(a.npr>=60?"Media":"Baja"); const col=pr==="Alta"?C.danger:(pr==="Media"?C.warn:C.ok);
-    return [{v:a.modo,bg:a.npr>=125?C.yellowbg:""},a.efecto,a.S,a.O,a.D,{v:a.npr,bg:a.npr>=125?C.yellowbg:""},{v:pr,bg:col,color:"#fff"}];});
+  const amRows=R.amef.map(a=>{const pr=a.npr>=200?"Alta":(a.npr>=100?"Media":"Baja"); const col=pr==="Alta"?C.danger:(pr==="Media"?C.warn:C.ok);
+    return [{v:a.modo,bg:a.npr>=200?C.yellowbg:""},a.efecto,a.S,a.O,a.D,{v:a.npr,bg:a.npr>=200?C.yellowbg:""},{v:pr,bg:col,color:"#fff"}];});
   let acn=0; const tnpr=R.amef.reduce((s,a)=>s+a.npr,0)||1;
   const amChart=svgPareto(R.amef.map(a=>{acn+=a.npr; return {label:a.modo,value:a.npr,cum:acn/tnpr};}),{title:"Pareto de NPR por modo de falla",w:440,h:260,maxItems:12});
-  const amAlta=R.amef.filter(a=>a.npr>=125).length, amMedia=R.amef.filter(a=>a.npr>=60&&a.npr<125).length;
+  const amAlta=R.amef.filter(a=>a.npr>=200).length, amMedia=R.amef.filter(a=>a.npr>=100&&a.npr<200).length;
   const amInsight=`<div class="insight"><h4>Como usar el AMEF</h4><p>Hay <b style="color:${C.danger}">${amAlta} modos de prioridad Alta</b> y ${amMedia} Media. El de mayor NPR es <b>${R.amef[0].modo}</b> (NPR ${R.amef[0].npr}).</p><p>Para bajar el NPR tienes tres palancas: reducir la <b>ocurrencia</b> (mas preventivo en la causa), la <b>gravedad</b> (redundancia o proteccion) o mejorar la <b>deteccion</b> (inspeccion o sensores).</p><p>Cruza este orden con la priorizacion por equipo: un equipo de prioridad Alta cuya causa principal este arriba en este Pareto es el caso mas urgente del plan.</p></div>`;
   const amSh = sheet("AMEF · PRIORIZACION POR NPR","NPR = Severidad x Ocurrencia x Deteccion. Los modos con mayor NPR son los que conviene atacar primero (base para el plan con DMAIC).",
     `${tbl(["Modo de falla","Efecto","Sev.","Ocu.","Det.","NPR","Prioridad"],amRows)}
-     <p class="note">S, O y D de 1 a 10. NPR >= 125 prioridad alta (amarillo), 60-124 media, < 60 baja.</p>
+     <p class="note">Gravedad (S), Ocurrencia (O) y Deteccion (D) de 1 a 10. NPR de 200 o mas: prioridad alta (amarillo); de 100 a 199: media; menos de 100: baja. Mismo criterio que la pantalla de Analisis.</p>
      <div class="charts">${amChart}${amInsight}</div>`);
 
   // Guia
@@ -3471,7 +3535,7 @@ async function buildWorkbook(R, ExcelJS, pngFor, raw={}){
   [26,24,10,10,10,9,12].forEach((w,i)=>AM.getColumn(i+2).width=w);
   bar(AM,2,"AMEF · PRIORIZACION POR NPR"); sub(AM,3,"NPR = Severidad x Ocurrencia x Deteccion. Mayor NPR = atender primero (base para DMAIC).");
   head(AM,5,["Modo de falla","Efecto","Sev.","Ocu.","Det.","NPR","Prioridad"]); rr=6;
-  for(const a of R.amef){const prl=a.npr>=125?"Alta":(a.npr>=60?"Media":"Baja"); const col=prl==="Alta"?C.danger:(prl==="Media"?C.warn:C.ok); const bg=a.npr>=125?C.yellowbg:null;
+  for(const a of R.amef){const prl=a.npr>=200?"Alta":(a.npr>=100?"Media":"Baja"); const col=prl==="Alta"?C.danger:(prl==="Media"?C.warn:C.ok); const bg=a.npr>=200?C.yellowbg:null;
     td(AM,rr,2,a.modo,{bg});td(AM,rr,3,a.efecto,{bg});td(AM,rr,4,a.S,{align:"center",bg});td(AM,rr,5,a.O,{align:"center",bg});td(AM,rr,6,a.D,{align:"center",bg});td(AM,rr,7,a.npr,{align:"center",bold:true,bg});td(AM,rr,8,prl,{align:"center",color:C.white,bg:col}); rr++;}
   let acn=0; const tn=R.amef.reduce((s,a)=>s+a.npr,0)||1;
   await img(AM,svgPareto(R.amef.map(a=>{acn+=a.npr;return{label:a.modo,value:a.npr,cum:acn/tn};}),{title:"Pareto de NPR",w:620,h:270,maxItems:12}),1,rr+1,620,270);
@@ -3937,7 +4001,7 @@ function Analisis({ equipos, equiposActivos, atenciones, lecturas, jornadas, onE
 
             {/* tabla de detalle */}
             <div style={{ overflowX: "auto" }}>
-              <table style={{ borderCollapse: "collapse", width: "100%", fontFamily: mono, fontSize: 13 }}>
+              <table className="tabla-movil tm-4" style={{ borderCollapse: "collapse", width: "100%", fontFamily: mono, fontSize: 13 }}>
                 <thead>
                   <tr style={{ background: "var(--c-overlay,#141414)", color: "#fff", fontFamily: display, fontSize: 13, letterSpacing: "0.04em", textTransform: "uppercase" }}>
                     {["#", "Causa", "Fallas", "Horas fuera", "% del total", "% acumulado"].map((h) => (
@@ -3948,12 +4012,12 @@ function Analisis({ equipos, equiposActivos, atenciones, lecturas, jornadas, onE
                 <tbody>
                   {items.map((it, i) => (
                     <tr key={it.causa} style={{ background: i < corte80 ? "rgba(193,39,45,0.08)" : i % 2 ? "var(--c-soft2,#F5F7F9)" : "transparent" }}>
-                      <td style={td}>{i + 1}</td>
-                      <td style={{ ...td, fontFamily: body, fontWeight: i < corte80 ? 600 : 400 }}>{it.causa}{i < corte80 ? " ★" : ""}</td>
-                      <td style={td}>{it.n}</td>
-                      <td style={td}>{fmt(it.horas)} h</td>
-                      <td style={td}>{(it.pctH * 100).toFixed(1)} %</td>
-                      <td style={{ ...td, fontWeight: 600, color: it.pctAcum <= 0.8 ? T.danger : T.inkSoft }}>{(it.pctAcum * 100).toFixed(1)} %</td>
+                      <td className="tm-oculto" style={td}>{i + 1}</td>
+                      <td className="tm-titulo" style={{ ...td, fontFamily: body, fontWeight: i < corte80 ? 600 : 400 }}><span><span className="tm-num">{i + 1}. </span>{it.causa}{i < corte80 ? " ★" : ""}</span></td>
+                      <td data-label="Fallas" style={td}>{it.n}</td>
+                      <td data-label="Horas" style={td}>{fmt(it.horas)} h</td>
+                      <td data-label="% total" style={td}>{(it.pctH * 100).toFixed(1)} %</td>
+                      <td data-label="% acum." style={{ ...td, fontWeight: 600, color: it.pctAcum <= 0.8 ? T.danger : T.inkSoft }}>{(it.pctAcum * 100).toFixed(1)} %</td>
                     </tr>
                   ))}
                 </tbody>
@@ -3975,7 +4039,7 @@ function Analisis({ equipos, equiposActivos, atenciones, lecturas, jornadas, onE
             NPR = G × O × D. La <strong>Ocurrencia (O)</strong> se calcula de tus fallas registradas; ajusta la <strong>Gravedad (G)</strong> y la <strong>Detección (D)</strong>. Prioridad por color: rojo alta (NPR ≥ 200), ámbar media (100–199), verde baja.
           </p>
           <div style={{ overflowX: "auto" }}>
-            <table style={{ borderCollapse: "collapse", width: "100%", fontSize: 13 }}>
+            <table className="tabla-movil tm-4" style={{ borderCollapse: "collapse", width: "100%", fontSize: 13 }}>
               <thead>
                 <tr style={{ background: "var(--c-overlay,#141414)", color: "#fff", fontFamily: display, fontSize: 13, letterSpacing: "0.04em", textTransform: "uppercase" }}>
                   {["Modo de falla", "G", "O", "D", "NPR", "Prioridad"].map((h) => <th key={h} style={td}>{h}</th>)}
@@ -3993,12 +4057,12 @@ function Analisis({ equipos, equiposActivos, atenciones, lecturas, jornadas, onE
                   const selStyle = { ...inputStyle, width: 60, padding: "4px 6px", fontFamily: mono };
                   return (
                     <tr key={r.causa} style={{ borderBottom: `1px solid ${T.line}` }}>
-                      <td style={{ ...td, fontFamily: body, fontWeight: 600, whiteSpace: "normal", minWidth: 170 }}>{r.causa}</td>
-                      <td style={td}><select value={r.g} onChange={(e) => onAmef(r.causa, "g", +e.target.value)} style={selStyle}>{[1,2,3,4,5,6,7,8,9,10].map((v) => <option key={v} value={v}>{v}</option>)}</select></td>
-                      <td style={{ ...td, textAlign: "center", fontFamily: mono, color: T.inkSoft }}>{r.o}</td>
-                      <td style={td}><select value={r.d} onChange={(e) => onAmef(r.causa, "d", +e.target.value)} style={selStyle}>{[1,2,3,4,5,6,7,8,9,10].map((v) => <option key={v} value={v}>{v}</option>)}</select></td>
-                      <td style={{ ...td, fontFamily: mono, fontWeight: 700, color: col, fontSize: 15 }}>{r.npr}</td>
-                      <td style={td}><span style={{ fontFamily: body, fontWeight: 700, fontSize: 11.5, textTransform: "uppercase", letterSpacing: "0.03em", padding: "2px 10px", borderRadius: 999, color: col, border: `1px solid ${col}` }}>{prio}</span></td>
+                      <td className="tm-titulo" style={{ ...td, fontFamily: body, fontWeight: 600, whiteSpace: "normal", minWidth: 170 }}><span>{r.causa}</span><span className="tm-prio-movil" style={{ fontFamily: body, fontWeight: 700, fontSize: 11, textTransform: "uppercase", letterSpacing: "0.03em", padding: "2px 9px", borderRadius: 999, color: col, border: `1px solid ${col}`, whiteSpace: "nowrap" }}>{prio}</span></td>
+                      <td data-label="Gravedad" style={td}><select value={r.g} onChange={(e) => onAmef(r.causa, "g", +e.target.value)} style={selStyle}>{[1,2,3,4,5,6,7,8,9,10].map((v) => <option key={v} value={v}>{v}</option>)}</select></td>
+                      <td data-label="Ocurr." style={{ ...td, textAlign: "center", fontFamily: mono, color: T.inkSoft }}><span className="tm-val">{r.o}</span></td>
+                      <td data-label="Detecc." style={td}><select value={r.d} onChange={(e) => onAmef(r.causa, "d", +e.target.value)} style={selStyle}>{[1,2,3,4,5,6,7,8,9,10].map((v) => <option key={v} value={v}>{v}</option>)}</select></td>
+                      <td data-label="NPR" style={{ ...td, fontFamily: mono, fontWeight: 700, color: col, fontSize: 15 }}>{r.npr}</td>
+                      <td className="tm-oculto" style={td}><span style={{ fontFamily: body, fontWeight: 700, fontSize: 11.5, textTransform: "uppercase", letterSpacing: "0.03em", padding: "2px 10px", borderRadius: 999, color: col, border: `1px solid ${col}` }}>{prio}</span></td>
                     </tr>
                   );
                 })}
@@ -4036,7 +4100,7 @@ function Analisis({ equipos, equiposActivos, atenciones, lecturas, jornadas, onE
               <div style={{ marginTop: 16 }}>
                 <h3 style={{ fontFamily: display, fontSize: 16, textTransform: "uppercase", margin: "0 0 8px" }}>Equipos reincidentes (Pareto por equipo)</h3>
                 <div style={{ overflowX: "auto" }}>
-                  <table style={{ borderCollapse: "collapse", width: "100%", fontSize: 13 }}>
+                  <table className="tabla-movil" style={{ borderCollapse: "collapse", width: "100%", fontSize: 13 }}>
                     <thead>
                       <tr style={{ background: T.bg, textAlign: "left", fontFamily: mono, fontSize: 12 }}>
                         <th style={td}>#</th><th style={td}>Equipo</th><th style={td}>Área / Gerencia</th><th style={td}>Fallas</th><th style={td}>Horas fuera</th><th style={td}>MTBF</th><th style={td}>MTTR</th><th style={td}>Disp.</th><th style={td}>% acum.</th>
@@ -4047,15 +4111,15 @@ function Analisis({ equipos, equiposActivos, atenciones, lecturas, jornadas, onE
                         const vital = i < confia.corte;
                         return (
                           <tr key={e.id} style={{ borderBottom: `1px solid ${T.line}`, background: vital ? "rgba(193,39,45,0.04)" : "transparent" }}>
-                            <td style={td}>{i + 1}</td>
-                            <td style={{ ...td, fontFamily: display, textTransform: "uppercase", fontWeight: 600 }}>{nombre(e.id)}{vital && <span style={{ color: T.danger }}> ★</span>}</td>
-                            <td style={{ ...td, color: T.inkSoft }}>{areaEq(e.id)}</td>
-                            <td style={{ ...td, fontWeight: 700, color: e.n > 2 ? T.danger : e.n > 1 ? T.warn : T.ink }}>{e.n}</td>
-                            <td style={td}>{fmt(e.horas, 1)} h</td>
-                            <td style={td}>{dDias(e.mtbfEq)}</td>
-                            <td style={td}>{fmt(e.mttrEq, 1)} h</td>
-                            <td style={{ ...td, color: colorDisp(e.dispEq), fontWeight: 600 }}>{pct(e.dispEq)}</td>
-                            <td style={{ ...td, fontFamily: mono, color: vital ? T.danger : T.inkSoft }}>{pct(e.pctAcum)}</td>
+                            <td className="tm-oculto" style={td}>{i + 1}</td>
+                            <td className="tm-titulo" style={{ ...td, fontFamily: display, textTransform: "uppercase", fontWeight: 600 }}><span><span className="tm-num">{i + 1}. </span>{nombre(e.id)}{vital && <span style={{ color: T.danger }}> ★</span>}</span></td>
+                            <td data-label="Área / gerencia" className="tm-full" style={{ ...td, color: T.inkSoft }}>{areaEq(e.id)}</td>
+                            <td data-label="Fallas" style={{ ...td, fontWeight: 700, color: e.n > 2 ? T.danger : e.n > 1 ? T.warn : T.ink }}>{e.n}</td>
+                            <td data-label="Horas" style={td}>{fmt(e.horas, 1)} h</td>
+                            <td data-label="MTBF" style={td}>{dDias(e.mtbfEq)}</td>
+                            <td data-label="MTTR" style={td}>{fmt(e.mttrEq, 1)} h</td>
+                            <td data-label="Disp." style={{ ...td, color: colorDisp(e.dispEq), fontWeight: 600 }}>{pct(e.dispEq)}</td>
+                            <td data-label="% acum." style={{ ...td, fontFamily: mono, color: vital ? T.danger : T.inkSoft }}>{pct(e.pctAcum)}</td>
                           </tr>
                         );
                       })}
@@ -4134,7 +4198,7 @@ function Analisis({ equipos, equiposActivos, atenciones, lecturas, jornadas, onE
             <Ayuda texto="Consumo acumulado de repuestos en los mantenimientos del período (preventivos y correctivos). Incluye todos los registros donde marcaste o añadiste repuestos. Sirve para saber qué piezas se gastan más y planificar las compras y el stock del almacén." />
           </h2>
           <div style={{ overflowX: "auto" }}>
-            <table style={{ borderCollapse: "collapse", width: "100%", fontSize: 13 }}>
+            <table className="tabla-movil" style={{ borderCollapse: "collapse", width: "100%", fontSize: 13 }}>
               <thead>
                 <tr style={{ background: T.bg, textAlign: "left", fontFamily: mono, fontSize: 12 }}>
                   <th style={td}>Repuesto</th><th style={td}>Veces usado</th><th style={td}>N° equipos</th><th style={td}>Último uso</th><th style={td}></th>
@@ -4143,11 +4207,11 @@ function Analisis({ equipos, equiposActivos, atenciones, lecturas, jornadas, onE
               <tbody>
                 {consumoRepuestos.map((r) => (
                   <tr key={r.repuesto} style={{ borderBottom: `1px solid ${T.line}` }}>
-                    <td style={{ ...td, fontWeight: 600 }}>{r.repuesto}</td>
-                    <td style={{ ...td, fontFamily: mono, fontWeight: 700 }}>{r.n}</td>
-                    <td style={{ ...td, fontFamily: mono }}>{r.equipos}</td>
-                    <td style={{ ...td, fontFamily: mono, color: T.inkSoft }}>{r.ultima ? String(r.ultima).slice(0, 10).split("-").reverse().join("/") : "—"}</td>
-                    <td style={{ ...td, width: "38%" }}>
+                    <td className="tm-titulo" style={{ ...td, fontWeight: 600 }}><span>{r.repuesto}</span></td>
+                    <td data-label="Veces" style={{ ...td, fontFamily: mono, fontWeight: 700 }}>{r.n}</td>
+                    <td data-label="Equipos" style={{ ...td, fontFamily: mono }}>{r.equipos}</td>
+                    <td data-label="Último uso" style={{ ...td, fontFamily: mono, color: T.inkSoft }}>{r.ultima ? String(r.ultima).slice(0, 10).split("-").reverse().join("/") : "—"}</td>
+                    <td className="tm-full" style={{ ...td, width: "38%" }}>
                       <div style={{ height: 12, background: T.bg, borderRadius: 4, border: `1px solid ${T.line}` }}>
                         <div style={{ height: "100%", width: `${maxRep ? (r.n / maxRep) * 100 : 0}%`, background: T.steel, borderRadius: 4, minWidth: 2 }} />
                       </div>
@@ -4182,7 +4246,8 @@ function Analisis({ equipos, equiposActivos, atenciones, lecturas, jornadas, onE
           return histMostrado.map((a) => (
           <div key={a.id} style={{ display: "flex", background: T.panel, border: `1.5px solid ${T.line}`, borderRadius: 8, marginBottom: 8, overflow: "hidden" }}>
             <Franja color={a.tipo === "correctiva" ? T.danger : T.ok} />
-            <div style={{ padding: "10px 14px", fontSize: 13, flex: 1 }}>
+            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", flex: 1, minWidth: 0 }}>
+            <div style={{ padding: "10px 14px", fontSize: 13, flex: "1 1 320px", minWidth: 0 }}>
               <span style={{ fontFamily: mono, color: T.inkSoft }}>{a.fecha}</span>{" "}
               <strong style={{ fontFamily: display, fontSize: 16, textTransform: "uppercase" }}>{nombre(a.equipoId)}</strong>{" "}
               <span style={{ color: a.tipo === "correctiva" ? T.danger : T.ok, fontWeight: 600 }}>{a.tipo === "correctiva" ? "CORRECTIVO" : "PREVENTIVO"}</span>
@@ -4195,9 +4260,10 @@ function Analisis({ equipos, equiposActivos, atenciones, lecturas, jornadas, onE
               {a.nota && <div style={{ color: T.inkSoft }}>{a.nota}</div>}
               {a.repuestos && a.repuestos.length > 0 && <div style={{ color: T.steel }}>Repuestos: {a.repuestos.join(", ")}</div>}
             </div>
-            <div style={{ display: "flex", gap: 6, alignSelf: "center", marginRight: 10, flexShrink: 0 }}>
+            <div className="hist-acc" style={{ display: "flex", gap: 6, alignSelf: "center", padding: "0 10px 0 14px", flexShrink: 0 }}>
               {onEditar && <button title="Editar registro" onClick={() => onEditar(a)} style={{ ...btnGhost(T.steel) }}>Editar</button>}
               {onEliminar && <button title="Eliminar registro" onClick={() => onEliminar(a.id)} style={{ ...btnGhost(T.danger) }}>Eliminar</button>}
+            </div>
             </div>
           </div>
           ));
@@ -4420,32 +4486,31 @@ function Guia({ onVaciar, onReal }) {
         <p style={{ margin: "6px 0" }}>
           Su objetivo es apoyar el paso del mantenimiento <strong style={{ color: T.danger }}>correctivo</strong> (reparar
           cuando el equipo ya falló) al <strong style={{ color: T.ok }}>preventivo</strong> (intervenir antes de la falla).
-          La diferencia es dinero y servicio: una cava que se daña pierde alimentos, un aire de sala eléctrica que se
-          detiene compromete equipos críticos, y una reparación de emergencia siempre cuesta más que un mantenimiento
+          La diferencia es dinero y servicio: un equipo crítico que se detiene frena la producción o el servicio, y una reparación de emergencia siempre cuesta más que un mantenimiento
           programado. Además, un equipo con mantenimiento al día consume menos energía y dura más años.
         </p>
       </S>
 
       <S titulo="Cómo empezar (una sola vez)">
         <Paso n="1" titulo="Levanta el inventario" texto="En EQUIPOS registra cada equipo con su área/gerencia, ubicación exacta, criticidad y frecuencia de preventivo en días. Si no se conoce la fecha del último preventivo, usa una estimada: el sistema empieza a contar desde ahí." />
-        <Paso n="2" titulo="Define los rangos de temperatura" texto="En los equipos donde la temperatura es crítica (cavas, neveras, aires de precisión), define el rango objetivo en la ficha — así el sistema podrá avisar cuando una lectura salga de rango." />
-        <Paso n="3" titulo="Registra el trabajo diario" texto="Desde ese momento, cada falla atendida, cada preventivo ejecutado y cada lectura de temperatura se anota en REGISTRAR. Con eso, el sistema hace el resto solo." />
+        <Paso n="2" titulo="Define los rangos de medición" texto="En los equipos donde una variable es crítica (temperatura, presión, vibración, nivel), define el rango objetivo en la ficha: así el sistema avisa cuando una lectura sale de rango." />
+        <Paso n="3" titulo="Registra el trabajo diario" texto="Desde ese momento, cada falla atendida, cada preventivo ejecutado y cada lectura se anota en REGISTRAR. Con eso, el sistema hace el resto solo." />
       </S>
 
       <S titulo="Los tres tipos de registro">
         <Tarjeta color={T.danger} titulo="Correctivo">
           El equipo falló y se atendió. Se registra la <strong>causa raíz</strong>, las <strong>horas fuera de
-          servicio</strong>, el técnico y el gas usado si hubo recarga. Alimenta la disponibilidad, el Pareto de causas
-          y el control de refrigerante.
+          servicio</strong>, el técnico y el consumible usado (si el área lo maneja). Alimenta la disponibilidad, el Pareto de causas
+          y el control de consumo.
         </Tarjeta>
         <Tarjeta color={T.ok} titulo="Preventivo (programado)">
           Mantenimiento planificado ejecutado. El sistema muestra el <strong>checklist de tareas según el tipo de
-          equipo</strong> (un chiller no se atiende igual que un split): se marcan las tareas realizadas y quedan
+          equipo</strong> (una bomba no se atiende igual que un compresor): se marcan las tareas realizadas y quedan
           guardadas como evidencia. Al guardar, el semáforo del equipo vuelve a cero.
         </Tarjeta>
-        <Tarjeta color={T.frio} titulo="Lectura de temperatura">
+        <Tarjeta color={T.frio} titulo="Lectura de medición">
           Toma rápida del valor actual del equipo en las rondas por las áreas. Si sale del rango objetivo, el tablero
-          lo alerta de inmediato: <strong>la desviación de temperatura es el primer síntoma de una falla en
+          lo alerta de inmediato: <strong>la desviación de la variable medida es el primer síntoma de una falla en
           desarrollo</strong> — detectarla a tiempo es la esencia de lo preventivo.
         </Tarjeta>
       </S>
@@ -4456,7 +4521,7 @@ function Guia({ onVaciar, onReal }) {
         </p>
         <Tarjeta color={T.steel} titulo="Editar">
           Abre la ficha técnica completa del equipo para corregir cualquier dato (área, ubicación, criticidad,
-          frecuencia, temperaturas, serial…) y guardar. Útil cuando cambia un dato o se corrige un error de carga.
+          frecuencia, rangos de medición, serial…) y guardar. Útil cuando cambia un dato o se corrige un error de carga.
         </Tarjeta>
         <Tarjeta color={T.danger} titulo="+ Falla  ·  + Preventivo">
           Atajos que te llevan a REGISTRAR con ese equipo <strong>ya seleccionado</strong> y, en preventivo, con su
@@ -4478,7 +4543,7 @@ function Guia({ onVaciar, onReal }) {
       <S titulo="Pendientes por equipo (bitácora)">
         <p style={{ margin: "6px 0" }}>
           Cada equipo tiene una <strong>bitácora de pendientes</strong>. Cuando el técnico revisa un equipo y detecta
-          algo por hacer —limpiar el condensador, pedir un repuesto, revisar una fuga— lo anota ahí, con la fecha y
+          algo por hacer (limpiar un filtro, pedir un repuesto, revisar una fuga) lo anota ahí, con la fecha y
           quién lo detectó. Queda marcado como <Chip color={T.warn} texto="PENDIENTE" oscuro /> hasta que alguien lo
           resuelve. También puedes anotar un pendiente al registrar un preventivo o una falla.
         </p>
@@ -4891,7 +4956,7 @@ function Inventario({ recursos = [], onCrear, onAjustar, onEditar, onEliminar, p
   );
 }
 
-function Areas({ areas = [], activa, onCrear, onActualizar, onEliminar, onSeleccionar }) {
+function Areas({ areas = [], error, onReintentar, activa, onCrear, onActualizar, onEliminar, onSeleccionar }) {
   const vacio = { nombre: "", termino: "Equipo", mide: "", unidad: "", objMin: "", objMax: "", usaRefrigerante: false, usaInstalados: false, usaInventario: false, usaConsumible: false, consumibleNombre: "", consumibleUnidad: "", tipos: [], tareas: [], causas: [] };
   const [modo, setModo] = useState(null); /* null | "new" | id */
   const [f, setF] = useState(vacio);
@@ -4918,16 +4983,24 @@ function Areas({ areas = [], activa, onCrear, onActualizar, onEliminar, onSelecc
           <span style={{ fontFamily: display, fontWeight: 700, fontSize: 16, textTransform: "uppercase", letterSpacing: "0.03em" }}>Tus áreas</span>
           <button onClick={abrirNueva} style={{ marginLeft: "auto", ...btn(T.orange, true) }}>+ Nueva área</button>
         </div>
-        {areas.length === 0 && <div style={{ padding: 16, fontSize: 13, color: T.inkSoft }}>Aún no hay áreas. Crea la primera con "+ Nueva área".</div>}
+        {areas.length === 0 && error && (
+          <div style={{ padding: 16, display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+            <span style={{ flex: "1 1 220px", fontSize: 13, color: T.danger }}>No se pudieron cargar tus áreas (puede ser la conexión). Tus datos siguen guardados.</span>
+            {onReintentar && <button style={btnGhost(T.steel)} onClick={onReintentar}>Reintentar</button>}
+          </div>
+        )}
+        {areas.length === 0 && !error && <div style={{ padding: 16, fontSize: 13, color: T.inkSoft }}>Aún no hay áreas. Crea la primera con "+ Nueva área".</div>}
         {areas.map((a) => (
           <div key={a.id} style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 16px", borderBottom: `1px solid ${T.soft2}`, flexWrap: "wrap" }}>
             <div style={{ flex: 1, minWidth: 180 }}>
               <div style={{ fontWeight: 600, fontSize: 14, display: "flex", alignItems: "center", gap: 8 }}>{a.nombre}{a.id === activa && <span style={{ fontFamily: display, fontWeight: 700, fontSize: 10.5, textTransform: "uppercase", padding: "2px 8px", borderRadius: 5, background: "rgba(255,184,0,0.16)", color: T.orange }}>Activa</span>}</div>
               <div style={{ fontFamily: mono, fontSize: 12, color: T.inkSoft, marginTop: 2 }}>{a.termino}{a.mide ? ` · mide ${a.mide}${a.unidad ? " (" + a.unidad + ")" : ""}` : " · sin medición"}{a.usaConsumible ? ` · ${a.consumibleNombre || "consumible"}` : ""}{a.usaInventario ? " · inventario" : ""}</div>
             </div>
-            {a.id !== activa && <button onClick={() => onSeleccionar(a.id)} style={btnGhost(T.frio)}>Usar</button>}
-            <button onClick={() => abrirEditar(a)} style={btnGhost(T.steel)}>Editar</button>
-            <button onClick={() => onEliminar(a.id)} style={btnGhost(T.danger)}>Eliminar</button>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              {a.id !== activa && <button onClick={() => onSeleccionar(a.id)} style={btnGhost(T.frio)}>Usar</button>}
+              <button onClick={() => abrirEditar(a)} style={btnGhost(T.steel)}>Editar</button>
+              <button onClick={() => onEliminar(a.id)} style={btnGhost(T.danger)}>Eliminar</button>
+            </div>
           </div>
         ))}
       </section>
