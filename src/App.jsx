@@ -131,7 +131,15 @@ const deAreaDB = (r) => ({
   usaConsumible: !!r.usa_consumible, consumibleNombre: r.consumible_nombre || "", consumibleUnidad: r.consumible_unidad || "",
   tipos: Array.isArray(r.tipos) ? r.tipos : [], tareas: Array.isArray(r.tareas) ? r.tareas : [], causas: Array.isArray(r.causas) ? r.causas : [],
   orden: r.orden || 0,
+  _colsCostos: Object.prototype.hasOwnProperty.call(r, "usa_costos"), /* la BD ya tiene las columnas de costos */
+  usaCostos: !!r.usa_costos, tarifaHora: r.tarifa_hora == null ? "" : String(r.tarifa_hora), limiteDia: r.limite_dia == null ? null : +r.limite_dia,
 });
+/* costos de mantenimiento (tabla aparte: solo admin y jefe) */
+const numCosto = (v) => (v === "" || v == null || isNaN(+v) ? 0 : Math.max(0, +v));
+const deCostoDB = (r) => ({ repuestos: +r.repuestos || 0, servicio: +r.servicio || 0, horasHombre: +r.horas_hombre || 0, manoObra: +r.mano_obra || 0 });
+const aCostoDB = (id, c) => ({ id, repuestos: numCosto(c.repuestos), servicio: numCosto(c.servicio), horas_hombre: numCosto(c.horasHombre), mano_obra: numCosto(c.manoObra) });
+const totalCosto = (c) => (c ? numCosto(c.repuestos) + numCosto(c.servicio) + numCosto(c.manoObra) : 0);
+const fmtUSD = (n) => "$ " + (Math.round((+n || 0) * 100) / 100).toLocaleString("es-VE", { minimumFractionDigits: (+n || 0) % 1 ? 2 : 0, maximumFractionDigits: 2 });
 const limpiarLista = (v) => (Array.isArray(v) ? v : String(v || "").split("\n")).map((s) => String(s).trim()).filter(Boolean);
 const aAreaDB = (a, orgId) => ({
   id: a.id, org_id: orgId || undefined, nombre: a.nombre, termino: a.termino || "Equipo",
@@ -144,6 +152,7 @@ const aAreaDB = (a, orgId) => ({
   tareas: limpiarLista(a.tareas).length ? limpiarLista(a.tareas) : null,
   causas: limpiarLista(a.causas).length ? limpiarLista(a.causas) : null,
   orden: +a.orden || 0,
+  ...(a._colsCostos ? { usa_costos: !!a.usaCostos, tarifa_hora: a.tarifaHora === "" || a.tarifaHora == null ? null : +a.tarifaHora, limite_dia: a.limiteDia == null || a.limiteDia === "" ? null : +a.limiteDia } : {}),
 });
 const unidadConsumo = (area) => (!area || area.usaRefrigerante) ? "kg de gas" : (area.consumibleUnidad ? area.consumibleUnidad + " de " + (area.consumibleNombre || "consumible") : (area.consumibleNombre || "consumible"));
 
@@ -449,6 +458,7 @@ export default function TPMFMO() {
   const [observaciones, setObservaciones] = useState([]);
   const [ordenes, setOrdenes] = useState([]);
   const [amef, setAmef] = useState({});
+  const [costos, setCostos] = useState({}); /* id de atención -> costos (solo admin/jefe) */
   const [areas, setAreas] = useState([]); /* áreas de trabajo de la empresa */
   const [areasError, setAreasError] = useState(null); /* fallo al cargar áreas (no confundir con "no hay áreas") */
   const [recursos, setRecursos] = useState([]); /* inventario de recursos por área */
@@ -524,6 +534,7 @@ export default function TPMFMO() {
         let q;
         if (op.op === "delete") q = await supabase.from(op.tabla).delete().eq("id", op.id);
         else q = await supabase.from(op.tabla).upsert(op.datos);
+        if (q.error && op.tabla === "costos" && q.error.code) { cola = cola.slice(1); escribirOutbox(cola); continue; } /* costos: sin permiso o tabla no creada, no frena la cola */
         if (q.error) throw q.error;
         cola = cola.slice(1);
         escribirOutbox(cola);
@@ -590,10 +601,14 @@ export default function TPMFMO() {
           const pf = await supabase.from("perfiles").select("rol,org_id,nombre").eq("id", usuario.id).maybeSingle();
           if (!pf.error && pf.data) { const p = { rol: pf.data.rol, orgId: pf.data.org_id, nombre: pf.data.nombre }; setPerfil(p); try { localStorage.setItem("tpm-fmo-perfil", JSON.stringify(p)); } catch (e6) {} }
         } catch (e6) { /* perfil aún no disponible */ }
+        try {
+          const co = await supabase.from("costos").select("*");
+          if (!co.error && co.data) { const o = {}; co.data.forEach((r) => { o[r.id] = deCostoDB(r); }); setCostos(o); }
+        } catch (e8) { /* tabla costos aún no creada o sin permiso */ }
       } catch (e) {
         try {
           const c = JSON.parse(localStorage.getItem(claveCache));
-          if (c) { setEquipos(c.equipos || []); setAtenciones(c.atenciones || []); setLecturas(c.lecturas || []); setJornadas(c.jornadas || []); setAires(c.aires || []); setObservaciones(c.observaciones || []); setOrdenes(c.ordenes || []); setAmef(c.amef || {}); }
+          if (c) { setEquipos(c.equipos || []); setAtenciones(c.atenciones || []); setLecturas(c.lecturas || []); setJornadas(c.jornadas || []); setAires(c.aires || []); setObservaciones(c.observaciones || []); setOrdenes(c.ordenes || []); setAmef(c.amef || {}); setCostos(c.costos || {}); }
         } catch (e2) { /* sin caché */ }
         try { const p = JSON.parse(localStorage.getItem("tpm-fmo-perfil") || "null"); if (p) setPerfil(p); } catch (e3) { /* sin perfil en caché */ }
       }
@@ -606,8 +621,8 @@ export default function TPMFMO() {
   /* ---- caché local ---- */
   useEffect(() => {
     if (!cargado || !claveCache) return;
-    try { localStorage.setItem(claveCache, JSON.stringify({ equipos, atenciones, lecturas, jornadas, aires, observaciones, ordenes, amef })); } catch (e) { /* lleno */ }
-  }, [equipos, atenciones, lecturas, jornadas, aires, observaciones, ordenes, amef, cargado, claveCache]);
+    try { localStorage.setItem(claveCache, JSON.stringify({ equipos, atenciones, lecturas, jornadas, aires, observaciones, ordenes, amef, costos })); } catch (e) { /* lleno */ }
+  }, [equipos, atenciones, lecturas, jornadas, aires, observaciones, ordenes, amef, costos, cargado, claveCache]);
 
   /* ---- gestión de usuarios: cargar al abrir la pestaña (solo admin) ---- */
   useEffect(() => { if (tab === "usuarios" && perfil?.rol === "admin") cargarUsuarios(); }, [tab]);
@@ -658,11 +673,24 @@ export default function TPMFMO() {
     setTab("equipos");
   };
   const pedirEditarAtencion = (a) => { setEditAtencion({ ...a, ts: Date.now() }); setTab("atencion"); };
-  const actualizarAtencion = (a) => {
+  /* costos de una atención: guarda, actualiza o borra (solo si el usuario puede verlos) */
+  const opsCosto = (id, c) => {
+    if (c === undefined) return [];
+    if (c === null || totalCosto(c) + numCosto(c.horasHombre) === 0) {
+      if (!costos[id]) return [];
+      setCostos((o) => { const n = { ...o }; delete n[id]; return n; });
+      return [{ tabla: "costos", op: "delete", id }];
+    }
+    const limpio = { repuestos: numCosto(c.repuestos), servicio: numCosto(c.servicio), horasHombre: numCosto(c.horasHombre), manoObra: numCosto(c.manoObra) };
+    setCostos((o) => ({ ...o, [id]: limpio }));
+    return [{ tabla: "costos", op: "upsert", datos: aCostoDB(id, limpio) }];
+  };
+  const actualizarAtencion = (a0) => {
+    const { _costo, ...a } = a0;
     const base = atenciones.find((x) => x.id === a.id) || {};
     const completo = { ...base, ...a };
     setAtenciones((as) => as.map((x) => (x.id === a.id ? completo : x)));
-    persistir([{ tabla: "atenciones", op: "upsert", datos: aAtencionDB(completo, usuario.id) }]);
+    persistir([{ tabla: "atenciones", op: "upsert", datos: aAtencionDB(completo, usuario.id) }, ...(verCostos ? opsCosto(a.id, _costo) : [])]);
     setEditAtencion(null);
     notificar("Registro actualizado");
   };
@@ -681,11 +709,12 @@ export default function TPMFMO() {
       notificar("Equipo eliminado");
     });
   };
-  const registrarAtencion = (a) => {
+  const registrarAtencion = (a0) => {
+    const { _costo, ...a } = a0;
     const esParcial = a.tipo === "preventiva" && a.reinicia === false;
     const nueva = { id: uid(), ...a, nota: esParcial ? ("[PARCIAL] " + (a.nota || "")).trim() : a.nota };
     setAtenciones((as) => [nueva, ...as]);
-    const ops = [{ tabla: "atenciones", op: "upsert", datos: aAtencionDB(nueva, usuario.id) }];
+    const ops = [{ tabla: "atenciones", op: "upsert", datos: aAtencionDB(nueva, usuario.id) }, ...(verCostos ? opsCosto(nueva.id, _costo) : [])];
     if (a.tipo === "preventiva") {
       if (!esParcial) {
         const eq = equipos.find((e) => e.id === a.equipoId);
@@ -720,6 +749,7 @@ export default function TPMFMO() {
     const tipoTxt = a && a.tipo === "preventiva" ? "preventivo" : "falla";
     pedirConfirmacion(`¿Eliminar este registro de ${tipoTxt}? Se quitará del historial y del análisis (Pareto, horas fuera, disponibilidad).`, () => {
       setAtenciones((as) => as.filter((x) => x.id !== id));
+      setCostos((o) => { if (!o[id]) return o; const n = { ...o }; delete n[id]; return n; }); /* la BD los borra en cascada */
       persistir([{ tabla: "atenciones", op: "delete", id }]);
       notificar("Registro eliminado del historial");
     });
@@ -998,7 +1028,7 @@ export default function TPMFMO() {
   };
   const crearArea = async (a) => {
     try {
-      const payload = aAreaDB({ ...a, id: uid() }, perfil?.orgId);
+      const payload = aAreaDB({ ...a, id: uid(), _colsCostos: areas.some((x) => x._colsCostos) }, perfil?.orgId);
       const q = await supabase.from("areas").insert(payload).select().single();
       if (q.error) throw q.error;
       const nueva = deAreaDB(q.data);
@@ -1007,14 +1037,14 @@ export default function TPMFMO() {
       notificar("Área creada");
     } catch (e) { notificar("No se pudo crear el área"); }
   };
-  const actualizarArea = async (id, cambios) => {
+  const actualizarArea = async (id, cambios, silencio) => {
     try {
       const actual = areas.find((x) => x.id === id) || {};
       const merged = { ...actual, ...cambios, id };
       const q = await supabase.from("areas").update(aAreaDB(merged, perfil?.orgId)).eq("id", id);
       if (q.error) throw q.error;
       setAreas((xs) => xs.map((x) => (x.id === id ? merged : x)));
-      notificar("Área actualizada");
+      if (!silencio) notificar("Área actualizada");
     } catch (e) { notificar("No se pudo actualizar el área"); }
   };
   const eliminarArea = (id) => {
@@ -1097,6 +1127,7 @@ export default function TPMFMO() {
   /* ---- permisos por rol (admin, jefe, supervisor, tecnico) ---- */
   const rol = perfil?.rol || null; /* null = aún sin cargar: se muestra todo para no romper la vista */
   const rolLabel = { admin: "Administrador", jefe: "Jefe", supervisor: "Supervisor", tecnico: "Técnico" }[rol] || null;
+  const verCostos = (rol === "admin" || rol === "jefe") && !!(area && area.usaCostos); /* costos: solo admin y jefe, y si el área los usa */
   const permisos = {
     equipos: !rol || rol === "admin" || rol === "jefe", /* agregar / editar / eliminar equipos */
     ordenes: !rol || rol === "admin" || rol === "jefe", /* crear / asignar / eliminar órdenes */
@@ -1287,17 +1318,17 @@ export default function TPMFMO() {
           </div>
         )}
         {tab === "tablero" && <Tablero equipos={equiposActivos} atenciones={atencionesF} lecturas={lecturasF} observaciones={observacionesF} alertasPrev={alertasPrev} alertasTemp={alertasTemp} irA={setTab} onIrEquipo={irAEquipo} onEjemplo={cargarEjemplo} onReal={cargarReal} area={area} />}
-        {tab === "calendario" && <Calendario equipos={equiposActivos} atenciones={atencionesF} ordenes={ordenesF} jornadas={jornadasF} area={area} onRegistrar={irARegistrar} onIrOrdenes={() => setTab("ordenes")} onVerEquipo={irAEquipo} />}
+        {tab === "calendario" && <Calendario puedeLimite={rol === "admin" || rol === "jefe"} onLimite={(n) => area && area._colsCostos && actualizarArea(area.id, { limiteDia: n }, true)} equipos={equiposActivos} atenciones={atencionesF} ordenes={ordenesF} jornadas={jornadasF} area={area} onRegistrar={irARegistrar} onIrOrdenes={() => setTab("ordenes")} onVerEquipo={irAEquipo} />}
         {tab === "ordenes" && <Ordenes equipos={equiposActivos} ordenes={ordenesF} onCrear={crearOrden} onActualizar={actualizarOrden} onEliminar={eliminarOrden} puede={permisos.ordenes} />}
-        {tab === "equipos" && <Equipos equipos={equiposF} atenciones={atencionesF} lecturas={lecturasF} observaciones={observacionesF} foco={focoEquipo} onAgregar={agregarEquipo} onEliminar={eliminarEquipo} onEditar={editarEquipo} onRegistrar={irARegistrar} onAgregarObs={agregarObservacion} onResolverObs={resolverObservacion} onEliminarObs={eliminarObservacion} onEliminarAtencion={eliminarAtencion} onEditarAtencion={pedirEditarAtencion} onReemplazar={reemplazarEquipo} puede={permisos.equipos} area={area} />}
-        {tab === "atencion" && <Registrar equipos={equiposF} onAtencion={registrarAtencion} onLectura={registrarLectura} preseleccion={preseleccion} onObservacion={agregarObservacion} editar={editAtencion} onActualizar={actualizarAtencion} onCancelEdit={() => setEditAtencion(null)} area={area} />}
+        {tab === "equipos" && <Equipos verCostos={verCostos} costos={costos} equipos={equiposF} atenciones={atencionesF} lecturas={lecturasF} observaciones={observacionesF} foco={focoEquipo} onAgregar={agregarEquipo} onEliminar={eliminarEquipo} onEditar={editarEquipo} onRegistrar={irARegistrar} onAgregarObs={agregarObservacion} onResolverObs={resolverObservacion} onEliminarObs={eliminarObservacion} onEliminarAtencion={eliminarAtencion} onEditarAtencion={pedirEditarAtencion} onReemplazar={reemplazarEquipo} puede={permisos.equipos} area={area} />}
+        {tab === "atencion" && <Registrar verCostos={verCostos} costos={costos} equipos={equiposF} onAtencion={registrarAtencion} onLectura={registrarLectura} preseleccion={preseleccion} onObservacion={agregarObservacion} editar={editAtencion} onActualizar={actualizarAtencion} onCancelEdit={() => setEditAtencion(null)} area={area} />}
         {tab === "jornadas" && <Jornadas equipos={equiposF} jornadas={jornadasF} onRegistrar={registrarJornada} onEliminar={eliminarJornada} onActualizar={actualizarJornada} />}
         {tab === "aires" && <AiresMontados aires={airesF} onRegistrar={registrarAire} onEliminar={eliminarAire} onAlPlan={aireAlPlan} onActualizar={actualizarAire} />}
         {tab === "inventario" && <Inventario recursos={recursosF} onCrear={crearRecurso} onAjustar={ajustarStock} onEditar={actualizarRecurso} onEliminar={eliminarRecurso} puede={permisos.equipos} area={area} />}
         {tab === "diario" && <Diario equipos={equiposF} atenciones={atencionesF} lecturas={lecturasF} jornadas={jornadasF} aires={airesF} />}
-        {tab === "analisis" && <Analisis equipos={equiposF} equiposActivos={equiposActivos} atenciones={atencionesF} lecturas={lecturasF} jornadas={jornadasF} onEliminar={eliminarAtencion} onEditar={pedirEditarAtencion} amef={amef} onAmef={guardarAmef} area={area} />}
+        {tab === "analisis" && <Analisis verCostos={verCostos} costos={costos} equipos={equiposF} equiposActivos={equiposActivos} atenciones={atencionesF} lecturas={lecturasF} jornadas={jornadasF} onEliminar={eliminarAtencion} onEditar={pedirEditarAtencion} amef={amef} onAmef={guardarAmef} area={area} />}
         {tab === "usuarios" && permisos.admin && <Usuarios miembros={miembros} invitaciones={invitaciones} yoId={usuario.id} onRol={cambiarRolMiembro} onQuitar={quitarMiembro} onInvitar={invitarUsuario} onCancelar={cancelarInvitacion} onRenombrar={renombrarMiembro} />}
-        {tab === "areas" && permisos.admin && <Areas areas={areas} error={areasError} onReintentar={recargarAreas} activa={areaActiva} onCrear={crearArea} onActualizar={actualizarArea} onEliminar={eliminarArea} onSeleccionar={cambiarArea} />}
+        {tab === "areas" && permisos.admin && <Areas areas={areas} error={areasError} onReintentar={recargarAreas} activa={areaActiva} onCrear={crearArea} onActualizar={actualizarArea} onEliminar={eliminarArea} onSeleccionar={cambiarArea} colsCostos={areas.some((x) => x._colsCostos)} />}
         {tab === "guia" && <Guia onVaciar={vaciarTodo} onReal={cargarReal} />}
       </main>
     </div>
@@ -1777,7 +1808,7 @@ function FichaCampos({ f, set, gerenciasExistentes, idLista, area }) {
   );
 }
 
-function Equipos({ equipos, atenciones, lecturas, observaciones = [], foco, onAgregar, onEliminar, onEditar, onRegistrar, onAgregarObs, onResolverObs, onEliminarObs, onEliminarAtencion, onEditarAtencion, onReemplazar, puede = true, area }) {
+function Equipos({ verCostos = false, costos = {}, equipos, atenciones, lecturas, observaciones = [], foco, onAgregar, onEliminar, onEditar, onRegistrar, onAgregarObs, onResolverObs, onEliminarObs, onEliminarAtencion, onEditarAtencion, onReemplazar, puede = true, area }) {
   const vacio = { nombre: "", tipo: TIPOS_EQUIPO[0], gerencia: "", ubicacion: "", marcaModelo: "", serial: "", refrigerante: REFRIGERANTES[0], anio: "", capacidad: "", criticidad: "B", intervaloDias: "90", ultimoPrev: hoy(), tempMin: "", tempMax: "" };
   const uMed = area?.unidad || "°C";
   const lMedCorta = area?.mide || "Temp.";
@@ -2096,6 +2127,7 @@ function Equipos({ equipos, atenciones, lecturas, observaciones = [], foco, onAg
                                       {a.kgGas > 0 ? ` · ${a.kgGas} ${unidadConsumo(area)}` : ""}{a.presion > 0 ? ` · ${a.presion} psi` : ""}{a.tecnico ? ` · ${a.tecnico}` : ""}
                                       {a.nota && <div style={{ color: T.inkSoft }}>{a.nota}</div>}
                                       {a.repuestos && a.repuestos.length > 0 && <div style={{ color: T.steel, fontSize: 12.5 }}>Repuestos: {a.repuestos.join(", ")}</div>}
+                                      {verCostos && costos[a.id] && <div style={{ color: T.orange, fontSize: 12.5, fontFamily: mono }}>Costo: {fmtUSD(totalCosto(costos[a.id]))}{costos[a.id].horasHombre ? ` · ${costos[a.id].horasHombre} h-h` : ""}</div>}
                                     </span>
                                     <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
                                       {onEditarAtencion && <button title="Editar registro" onClick={() => onEditarAtencion(a)} style={{ ...btnGhost(T.steel), padding: "2px 9px" }}>Editar</button>}
@@ -2170,7 +2202,23 @@ function Equipos({ equipos, atenciones, lecturas, observaciones = [], foco, onAg
 }
 
 /* ============================================================ REGISTRAR (atenciones + lecturas) */
-function Registrar({ equipos, onAtencion, onLectura, preseleccion, onObservacion, editar, onActualizar, onCancelEdit, area }) {
+function Registrar({ equipos, onAtencion, onLectura, preseleccion, onObservacion, editar, onActualizar, onCancelEdit, area, verCostos = false, costos = {} }) {
+  const tarifa = numCosto(area && area.tarifaHora);
+  const cstVacio = { repuestos: "", servicio: "", horasHombre: "", manoObra: "" };
+  const [cst, setCst] = useState(cstVacio);
+  const [moManual, setMoManual] = useState(false);
+  const [cstAbierto, setCstAbierto] = useState(false);
+  const setC = (k) => (e) => {
+    const v = e.target.value;
+    setCst((c) => {
+      const n = { ...c, [k]: v };
+      if (k === "horasHombre" && !moManual && tarifa > 0) n.manoObra = v === "" ? "" : String(Math.round(numCosto(v) * tarifa * 100) / 100);
+      return n;
+    });
+    if (k === "manoObra") setMoManual(v !== "");
+  };
+  const cstTotal = totalCosto(cst);
+  const cstCargado = Object.values(cst).some((v) => v !== "" && v != null);
   const uMed = area?.unidad || "°C";
   const lMed = area?.mide || "Temperatura";
   const usaRefReg = !area || area.usaRefrigerante;
@@ -2233,6 +2281,11 @@ function Registrar({ equipos, onAtencion, onLectura, preseleccion, onObservacion
     setReinicia(String(editar.nota || "").indexOf("[PARCIAL]") !== 0);
     setObsPend("");
     setEditId(editar.id);
+    const cE = costos[editar.id];
+    const aTxt = (n) => (n ? String(n) : "");
+    setCst(cE ? { repuestos: aTxt(cE.repuestos), servicio: aTxt(cE.servicio), horasHombre: aTxt(cE.horasHombre), manoObra: aTxt(cE.manoObra) } : cstVacio);
+    setMoManual(!!(cE && cE.manoObra && !(tarifa > 0 && Math.abs(cE.manoObra - cE.horasHombre * tarifa) < 0.01)));
+    setCstAbierto(!!cE);
     if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
   }, [editar]);
 
@@ -2272,8 +2325,9 @@ function Registrar({ equipos, onAtencion, onLectura, preseleccion, onObservacion
         tecnico: f.tecnico.trim(), nota: notaFinal,
         tareas: esPrev ? [...tareas.filter((t) => checks[t]), ...extras.filter((x) => x.hecho).map((x) => x.texto)] : [],
         repuestos: (esFalla || esPrev) ? repuestosSel : [],
+        ...(verCostos ? { _costo: cstCargado ? cst : null } : {}),
       });
-      setEditId(null);
+      setEditId(null); setCst(cstVacio); setMoManual(false); setCstAbierto(false);
       setF({ ...f, causa: "", horasFuera: "", kgGas: "", presion: "", nota: "" });
       setCausaOtra(""); setChecks({}); setReinicia(true); setExtras([]); setExtraTxt(""); setObsPend(""); setRepSel({}); setRepCustom([]); setRepTxt("");
       return;
@@ -2285,7 +2339,9 @@ function Registrar({ equipos, onAtencion, onLectura, preseleccion, onObservacion
       tareas: esPrev ? [...tareas.filter((t) => checks[t]), ...extras.filter((x) => x.hecho).map((x) => x.texto)] : [],
       reinicia: esPrev ? reinicia : true,
       repuestos: (esFalla || esPrev) ? repuestosSel : [],
+      ...(verCostos && cstCargado ? { _costo: cst } : {}),
     });
+    setCst(cstVacio); setMoManual(false); setCstAbierto(false);
     if (obsPend.trim() && onObservacion) onObservacion({ equipoId: f.equipoId, texto: obsPend.trim(), autor: f.tecnico.trim(), origen: modo });
     setObsPend("");
     setF({ ...f, causa: "", horasFuera: "", kgGas: "", presion: "", nota: "" });
@@ -2476,13 +2532,38 @@ function Registrar({ equipos, onAtencion, onLectura, preseleccion, onObservacion
           </div>
         )}
 
+        {verCostos && !esLectura && eq && (
+          <div style={{ marginTop: 14, border: `1.5px solid ${cstCargado ? T.orange : T.line}`, borderRadius: 8, padding: 14, background: "var(--c-inpbg,#FAFBFC)" }}>
+            <button type="button" aria-expanded={cstAbierto} onClick={() => setCstAbierto((v) => !v)} style={{ display: "flex", width: "100%", alignItems: "center", gap: 8, background: "transparent", border: "none", padding: 0, cursor: "pointer", color: T.ink, textAlign: "left" }}>
+              <strong style={{ fontFamily: display, fontSize: 16, textTransform: "uppercase" }}>Costos</strong>
+              <span style={{ fontFamily: mono, fontSize: 12, color: T.inkSoft }}>opcional · USD</span>
+              <span style={{ marginLeft: "auto", fontFamily: mono, fontSize: 13, color: cstCargado ? T.orange : T.inkSoft }}>{cstCargado ? fmtUSD(cstTotal) : ""} {cstAbierto ? "▴" : "▾"}</span>
+            </button>
+            {cstAbierto && (
+              <>
+                <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 10 }}>
+                  <Field label="Repuestos y materiales ($)" ancho={170}><input type="number" min="0" step="0.01" inputMode="decimal" value={cst.repuestos} onChange={setC("repuestos")} placeholder="0" style={inputStyle} /></Field>
+                  <Field label="Servicio externo ($)" ancho={170} ayuda="Contratista, taller o servicio técnico de afuera."><input type="number" min="0" step="0.01" inputMode="decimal" value={cst.servicio} onChange={setC("servicio")} placeholder="0" style={inputStyle} /></Field>
+                  <Field label="Horas-hombre" ancho={150} ayuda="Suma de horas de todos los que trabajaron. Ej: 2 técnicos × 3 h = 6."><input type="number" min="0" step="0.5" inputMode="decimal" value={cst.horasHombre} onChange={setC("horasHombre")} placeholder="0" style={inputStyle} /></Field>
+                  <Field label="Mano de obra ($)" ancho={170} ayuda={tarifa > 0 ? `Se calcula sola: horas-hombre × ${fmtUSD(tarifa)}/h (tarifa del área). Puedes cambiarla a mano.` : "Configura la tarifa por hora en Áreas para que se calcule sola."}><input type="number" min="0" step="0.01" inputMode="decimal" value={cst.manoObra} onChange={setC("manoObra")} placeholder="0" style={inputStyle} /></Field>
+                </div>
+                <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10, paddingTop: 10, borderTop: `1px dashed ${T.line}`, flexWrap: "wrap" }}>
+                  <span style={{ fontFamily: mono, fontSize: 12, color: T.inkSoft }}>TOTAL DE ESTA ATENCIÓN</span>
+                  <strong style={{ marginLeft: "auto", fontFamily: mono, fontSize: 20, color: T.orange }}>{fmtUSD(cstTotal)}</strong>
+                </div>
+                <p style={{ fontSize: 12, color: T.inkSoft, margin: "6px 0 0" }}>Si no conoces un costo, déjalo en blanco y complétalo después editando el registro. Solo administradores y jefes ven estos montos.</p>
+              </>
+            )}
+          </div>
+        )}
+
         <div style={{ display: "flex", gap: 10, marginTop: 14, flexWrap: "wrap", alignItems: "center" }}>
           <button style={{ ...btn(editId ? T.steel : T.orange), opacity: listo ? 1 : 0.5 }} disabled={!listo} onClick={guardar}>
             {editId ? "Guardar cambios" : "Guardar registro"}
           </button>
           {editId && (
             <button style={btnGhost(T.inkSoft)} onClick={() => {
-              setEditId(null);
+              setEditId(null); setCst(cstVacio); setMoManual(false); setCstAbierto(false);
               setF({ ...f, causa: "", horasFuera: "", kgGas: "", presion: "", nota: "" });
               setCausaOtra(""); setChecks({}); setReinicia(true); setExtras([]); setExtraTxt(""); setObsPend(""); setRepSel({}); setRepCustom([]); setRepTxt("");
               if (onCancelEdit) onCancelEdit();
@@ -3698,7 +3779,7 @@ return {computeReporte,buildHTML,buildWorkbook,svgToPng,C};
 
 })();
 
-function Analisis({ equipos, equiposActivos, atenciones, lecturas, jornadas, onEliminar, onEditar, amef = {}, onAmef = () => {}, area }) {
+function Analisis({ equipos, equiposActivos, atenciones, lecturas, jornadas, onEliminar, onEditar, amef = {}, onAmef = () => {}, area, verCostos = false, costos = {} }) {
   const usaRefReg = !area || area.usaRefrigerante;
   const usaConsReg = !!(area && area.usaConsumible);
   const consNom = area?.consumibleNombre || "Consumible";
@@ -4324,6 +4405,119 @@ function Analisis({ equipos, equiposActivos, atenciones, lecturas, jornadas, onE
         </section>
       )}
 
+      {/* ------- costos de mantenimiento (solo admin/jefe, si el área los usa) ------- */}
+      {verCostos && (() => {
+        const conC = atFiltradas.filter((a) => costos[a.id] && totalCosto(costos[a.id]) > 0);
+        const caja = { background: T.bg, border: `1.5px solid ${T.line}`, borderRadius: 6, padding: "8px 12px", minWidth: 0 };
+        const eti = { fontFamily: mono, fontSize: 11, color: T.inkSoft, textTransform: "uppercase" };
+        const val = { fontFamily: display, fontSize: 22, fontWeight: 700, whiteSpace: "nowrap" };
+        const head = (
+          <h2 style={h2Style}>
+            Costos de mantenimiento
+            <Ayuda texto="Costos cargados por administradores y jefes al registrar o editar cada mantenimiento (repuestos, servicio externo y mano de obra), en dólares. Los registros sin costo no se cuentan en los promedios. Solo administradores y jefes ven esta sección." />
+          </h2>
+        );
+        if (!conC.length) return (
+          <section style={{ background: T.panel, border: `1.5px solid ${T.line}`, borderRadius: 8, padding: 16 }}>
+            {head}
+            <p style={{ fontSize: 14, color: T.inkSoft, margin: 0 }}>Aún no hay costos cargados {periodo === "todo" ? "" : `en el período (${etiquetaPeriodo})`}. Se anotan en Registrar, en el bloque "Costos", o editando un registro del historial.</p>
+          </section>
+        );
+        const tot = (xs) => xs.reduce((s, a) => s + totalCosto(costos[a.id]), 0);
+        const total = tot(conC);
+        const cPrev = conC.filter((a) => a.tipo === "preventiva"); const cCorr = conC.filter((a) => a.tipo === "correctiva");
+        const tPrev = tot(cPrev); const tCorr = tot(cCorr); const tOtro = total - tPrev - tCorr;
+        const pct0 = (x) => (total ? Math.round((x / total) * 100) : 0);
+        const conceptos = [["Repuestos y materiales", conC.reduce((s, a) => s + costos[a.id].repuestos, 0)], ["Mano de obra", conC.reduce((s, a) => s + costos[a.id].manoObra, 0)], ["Servicio externo", conC.reduce((s, a) => s + costos[a.id].servicio, 0)]];
+        const hh = conC.reduce((s, a) => s + costos[a.id].horasHombre, 0);
+        /* por mes */
+        const mesMap = {}; conC.forEach((a) => { const m = String(a.fecha).slice(0, 7); const o = mesMap[m] || (mesMap[m] = { p: 0, c: 0, o: 0 }); const t = totalCosto(costos[a.id]); if (a.tipo === "preventiva") o.p += t; else if (a.tipo === "correctiva") o.c += t; else o.o += t; });
+        const meses = Object.keys(mesMap).sort().slice(-12);
+        const maxM = Math.max(1, ...meses.map((m) => mesMap[m].p + mesMap[m].c + mesMap[m].o));
+        const MES3 = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
+        /* por equipo, gerencia y causa */
+        const agr = (keyFn, xs) => { const o = {}; xs.forEach((a) => { const k = keyFn(a); const r = o[k] || (o[k] = { k, t: 0, n: 0, f: 0 }); r.t += totalCosto(costos[a.id]); r.n++; if (a.tipo === "correctiva") r.f++; }); return Object.values(o).sort((a, b) => b.t - a.t); };
+        const porEq = agr((a) => a.equipoId, conC).slice(0, 10);
+        const porGer = agr((a) => areaEq(a.equipoId), conC);
+        const porCausa = agr((a) => a.causa || "(sin causa)", cCorr).slice(0, 8);
+        const top = porEq[0];
+        const fila = (izq, sub, monto, base) => (
+          <div style={{ padding: "6px 0", borderBottom: `1px solid ${T.line}` }}>
+            <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
+              <strong style={{ fontFamily: mono, fontSize: 13, color: T.ink, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{izq}</strong>
+              <span style={{ fontSize: 12, color: T.inkSoft, whiteSpace: "nowrap" }}>{sub}</span>
+              <span style={{ marginLeft: "auto", fontFamily: mono, fontSize: 13, color: T.ink, whiteSpace: "nowrap" }}>{fmtUSD(monto)}</span>
+            </div>
+            <div style={{ height: 6, background: T.line, borderRadius: 3, overflow: "hidden", marginTop: 4 }}><div style={{ height: "100%", width: `${Math.max(2, (monto / base) * 100)}%`, background: T.orange }} /></div>
+          </div>
+        );
+        const W = Math.max(330, meses.length * 52 + 50), Hc = 150, bw = Math.min(40, (W - 40) / Math.max(1, meses.length) - 12);
+        return (
+          <section style={{ background: T.panel, border: `1.5px solid ${T.line}`, borderRadius: 8, padding: 16 }}>
+            {head}
+            <p style={{ fontSize: 12.5, color: T.inkSoft, margin: "0 0 10px" }}>{conC.length} de {atFiltradas.length} registros del período tienen costo cargado.</p>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 8 }}>
+              <div style={caja}><div style={eti}>Total del período</div><div style={{ ...val, color: T.ink }}>{fmtUSD(total)}</div></div>
+              <div style={caja}><div style={eti}>Preventivo / correctivo</div><div style={val}><span style={{ color: T.ok }}>{pct0(tPrev)}%</span> <span style={{ color: T.inkSoft, fontSize: 18 }}>/</span> <span style={{ color: T.danger }}>{pct0(tCorr)}%</span></div></div>
+              <div style={caja}><div style={eti}>Costo prom. por falla</div><div style={{ ...val, color: T.danger }}>{cCorr.length ? fmtUSD(tCorr / cCorr.length) : "—"}</div></div>
+              <div style={caja}><div style={eti}>Costo prom. preventivo</div><div style={{ ...val, color: T.ok }}>{cPrev.length ? fmtUSD(tPrev / cPrev.length) : "—"}</div></div>
+            </div>
+
+            <div style={{ display: "flex", gap: 16, flexWrap: "wrap", marginTop: 16 }}>
+              <div style={{ flex: "2 1 320px", minWidth: 0 }}>
+                <div style={eti}>Costo por mes</div>
+                <svg viewBox={`0 0 ${W} ${Hc + 34}`} width="100%" role="img" aria-label="Costo mensual preventivo y correctivo" style={{ marginTop: 6, maxWidth: W * 1.3, display: "block" }}>
+                  <line x1="30" y1={Hc} x2={W} y2={Hc} stroke={T.line} />
+                  {meses.map((m, i) => {
+                    const o = mesMap[m]; const x = 40 + i * ((W - 40) / meses.length); const h = (v) => (v / maxM) * (Hc - 18);
+                    const hp = h(o.p), hc = h(o.c), ho = h(o.o);
+                    return (
+                      <g key={m}>
+                        <rect x={x} y={Hc - hp} width={bw} height={hp} fill={T.ok} />
+                        <rect x={x} y={Hc - hp - hc} width={bw} height={hc} fill={T.danger} />
+                        <rect x={x} y={Hc - hp - hc - ho} width={bw} height={ho} fill={T.steel} />
+                        <text x={x + bw / 2} y={Hc - hp - hc - ho - 4} textAnchor="middle" fontSize="11" fill={T.inkSoft} fontFamily="Arial">{Math.round(o.p + o.c + o.o)}</text>
+                        <text x={x + bw / 2} y={Hc + 14} textAnchor="middle" fontSize="11" fill={T.inkSoft} fontFamily="Arial">{MES3[+m.slice(5, 7) - 1]}{meses.length > 1 && m.slice(0, 4) !== meses[meses.length - 1].slice(0, 4) ? " " + m.slice(2, 4) : ""}</text>
+                      </g>
+                    );
+                  })}
+                  <g fontSize="11" fontFamily="Arial" fill={T.inkSoft}>
+                    <rect x="40" y={Hc + 24} width="9" height="9" fill={T.ok} /><text x="53" y={Hc + 32}>preventivo</text>
+                    <rect x="130" y={Hc + 24} width="9" height="9" fill={T.danger} /><text x="143" y={Hc + 32}>correctivo</text>
+                    {tOtro > 0 && <><rect x="220" y={Hc + 24} width="9" height="9" fill={T.steel} /><text x="233" y={Hc + 32}>revisión / ajuste</text></>}
+                  </g>
+                </svg>
+              </div>
+              <div style={{ flex: "1 1 220px" }}>
+                <div style={eti}>¿En qué se gasta?</div>
+                {conceptos.map(([k, v]) => fila(k, `${pct0(v)}%`, v, Math.max(1, total)))}
+                {hh > 0 && <p style={{ fontSize: 12, color: T.inkSoft, margin: "6px 0 0" }}>{Math.round(hh * 10) / 10} horas-hombre en total.</p>}
+              </div>
+            </div>
+
+            <div style={{ display: "flex", gap: 16, flexWrap: "wrap", marginTop: 16 }}>
+              <div style={{ flex: "1 1 300px", minWidth: 0 }}>
+                <div style={eti}>Equipos más costosos</div>
+                {porEq.map((r) => fila(nombre(r.k), `${r.f} falla${r.f === 1 ? "" : "s"} · ${r.n} reg.`, r.t, porEq[0].t))}
+              </div>
+              <div style={{ flex: "1 1 300px", minWidth: 0 }}>
+                <div style={eti}>Por gerencia</div>
+                {porGer.map((r) => fila(r.k, `${pct0(r.t)}% del total`, r.t, porGer[0].t))}
+                {porCausa.length > 0 && <div style={{ ...eti, marginTop: 14 }}>Costo de fallas por causa</div>}
+                {porCausa.map((r) => fila(r.k, `${r.n} falla${r.n === 1 ? "" : "s"}`, r.t, porCausa[0].t))}
+              </div>
+            </div>
+
+            <div style={{ marginTop: 14, background: T.warnbg, borderLeft: `4px solid ${T.orange}`, padding: "10px 12px", fontSize: 13, color: T.ink, lineHeight: 1.5 }}>
+              {tCorr > tPrev
+                ? `Se gasta más en correctivos (${fmtUSD(tCorr)}) que en preventivos (${fmtUSD(tPrev)}). Reforzar el preventivo en los equipos que más fallan suele bajar el costo total.`
+                : `El gasto preventivo (${fmtUSD(tPrev)}) supera al correctivo (${fmtUSD(tCorr)}): el mantenimiento está mayormente planificado.`}
+              {top && total > 0 && pct0(top.t) >= 20 ? ` ${nombre(top.k)} concentra el ${pct0(top.t)}% del gasto: conviene evaluar su condición.` : ""}
+            </div>
+          </section>
+        );
+      })()}
+
       {/* ------- control de repuestos ------- */}
       {consumoRepuestos.length > 0 && (
         <section style={{ background: T.panel, border: `1.5px solid ${T.line}`, borderRadius: 8, padding: 16 }}>
@@ -4577,7 +4771,7 @@ const CAL_DIAS = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
 const calTxt = (s) => { const d = calPF(s); return `${CAL_DIAS[(d.getUTCDay() + 6) % 7]} ${d.getUTCDate()} de ${CAL_MESES[d.getUTCMonth()]}`; };
 const calMix = (c, p) => `color-mix(in srgb, ${c} ${p}%, transparent)`;
 
-function Calendario({ equipos, atenciones, ordenes, jornadas, area, onRegistrar, onIrOrdenes, onVerEquipo }) {
+function Calendario({ equipos, atenciones, ordenes, jornadas, area, onRegistrar, onIrOrdenes, onVerEquipo, puedeLimite = true, onLimite }) {
   const H = calHoy();
   const termino = ((area && area.termino) || "equipo").toLowerCase();
   const [vista, setVista] = useState(() => (typeof window !== "undefined" && window.innerWidth <= 640 ? "semana" : "mes"));
@@ -4585,9 +4779,18 @@ function Calendario({ equipos, atenciones, ordenes, jornadas, area, onRegistrar,
   const [ger, setGer] = useState("");
   const claveLim = `mantta-limite-dia-${(area && area.id) || "general"}`;
   const leerLim = () => { try { const v = parseInt(localStorage.getItem(claveLim), 10); return v > 0 ? v : 5; } catch (e) { return 5; } };
-  const [limite, setLimite] = useState(leerLim);
-  useEffect(() => { setLimite(leerLim()); }, [claveLim]);
-  const cambiarLim = (v) => { const n = Math.max(1, Math.min(99, parseInt(v, 10) || 1)); setLimite(n); try { localStorage.setItem(claveLim, String(n)); } catch (e) {} };
+  const enBD = !!(area && area._colsCostos); /* límite compartido por todos (guardado en el área) */
+  const limInicial = () => (enBD ? (area.limiteDia > 0 ? area.limiteDia : 5) : leerLim());
+  const [limite, setLimite] = useState(limInicial);
+  useEffect(() => { setLimite(limInicial()); }, [claveLim, enBD, area && area.limiteDia]);
+  const tLim = useRef(null);
+  const editaLim = !enBD || puedeLimite;
+  const cambiarLim = (v) => {
+    if (!editaLim) return;
+    const n = Math.max(1, Math.min(99, parseInt(v, 10) || 1)); setLimite(n);
+    if (enBD) { clearTimeout(tLim.current); tLim.current = setTimeout(() => onLimite && onLimite(n), 900); }
+    else { try { localStorage.setItem(claveLim, String(n)); } catch (e) {} }
+  };
 
   const gerencias = useMemo(() => [...new Set(equipos.map(gerenciaDe))].sort((a, b) => a.localeCompare(b)), [equipos]);
   const eqMap = useMemo(() => Object.fromEntries(equipos.map((e) => [e.id, e])), [equipos]);
@@ -4755,7 +4958,7 @@ function Calendario({ equipos, atenciones, ordenes, jornadas, area, onRegistrar,
           </label>
           <label style={{ display: "flex", flexDirection: "column", gap: 4, width: 150, fontFamily: mono, fontSize: 11, color: T.inkSoft }}>
             LÍMITE POR DÍA
-            <input type="number" min="1" max="99" style={inputStyle} value={limite} onChange={(e) => cambiarLim(e.target.value)} />
+            <input type="number" min="1" max="99" style={{ ...inputStyle, opacity: editaLim ? 1 : 0.7 }} value={limite} readOnly={!editaLim} title={editaLim ? "" : "Solo administrador o jefe pueden cambiarlo"} onChange={(e) => cambiarLim(e.target.value)} />
           </label>
         </div>
 
@@ -5346,13 +5549,13 @@ function Inventario({ recursos = [], onCrear, onAjustar, onEditar, onEliminar, p
   );
 }
 
-function Areas({ areas = [], error, onReintentar, activa, onCrear, onActualizar, onEliminar, onSeleccionar }) {
-  const vacio = { nombre: "", termino: "Equipo", mide: "", unidad: "", objMin: "", objMax: "", usaRefrigerante: false, usaInstalados: false, usaInventario: false, usaConsumible: false, consumibleNombre: "", consumibleUnidad: "", tipos: [], tareas: [], causas: [] };
+function Areas({ areas = [], error, onReintentar, activa, onCrear, onActualizar, onEliminar, onSeleccionar, colsCostos = false }) {
+  const vacio = { nombre: "", termino: "Equipo", mide: "", unidad: "", objMin: "", objMax: "", usaRefrigerante: false, usaInstalados: false, usaInventario: false, usaConsumible: false, consumibleNombre: "", consumibleUnidad: "", tipos: [], tareas: [], causas: [], usaCostos: false, tarifaHora: "" };
   const [modo, setModo] = useState(null); /* null | "new" | id */
   const [f, setF] = useState(vacio);
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
   const abrirNueva = () => { setF(vacio); setModo("new"); };
-  const abrirEditar = (a) => { setF({ nombre: a.nombre || "", termino: a.termino || "Equipo", mide: a.mide || "", unidad: a.unidad || "", objMin: a.objMin || "", objMax: a.objMax || "", usaRefrigerante: !!a.usaRefrigerante, usaInstalados: !!a.usaInstalados, usaInventario: !!a.usaInventario, usaConsumible: !!a.usaConsumible, consumibleNombre: a.consumibleNombre || "", consumibleUnidad: a.consumibleUnidad || "", tipos: a.tipos || [], tareas: a.tareas || [], causas: a.causas || [] }); setModo(a.id); };
+  const abrirEditar = (a) => { setF({ nombre: a.nombre || "", termino: a.termino || "Equipo", mide: a.mide || "", unidad: a.unidad || "", objMin: a.objMin || "", objMax: a.objMax || "", usaRefrigerante: !!a.usaRefrigerante, usaInstalados: !!a.usaInstalados, usaInventario: !!a.usaInventario, usaConsumible: !!a.usaConsumible, consumibleNombre: a.consumibleNombre || "", consumibleUnidad: a.consumibleUnidad || "", tipos: a.tipos || [], tareas: a.tareas || [], causas: a.causas || [], usaCostos: !!a.usaCostos, tarifaHora: a.tarifaHora || "" }); setModo(a.id); };
   const guardar = () => { if (!f.nombre.trim()) return; const limpio = { ...f, tipos: limpiarLista(f.tipos), tareas: limpiarLista(f.tareas), causas: limpiarLista(f.causas) }; if (modo === "new") onCrear(limpio); else onActualizar(modo, limpio); setModo(null); };
   const txtArea = { ...inputStyle, minHeight: 80, lineHeight: 1.5, resize: "vertical", fontFamily: body };
   const chk = (k, label) => (
@@ -5415,6 +5618,13 @@ function Areas({ areas = [], error, onReintentar, activa, onCrear, onActualizar,
               </div>
             )}
             {chk("usaInventario", "Usa inventario de recursos (stock)")}
+            {colsCostos && chk("usaCostos", "¿Registras costos de mantenimiento? (solo los ven administrador y jefe)")}
+            {colsCostos && f.usaCostos && (
+              <div style={{ display: "flex", gap: 12, flexWrap: "wrap", padding: 12, background: T.warnbg, border: `1px solid ${T.orange}`, borderRadius: 8 }}>
+                <Field label="Tarifa por hora-hombre (USD)" ancho={220}><input type="number" min="0" step="0.01" inputMode="decimal" value={f.tarifaHora} onChange={(e) => set("tarifaHora", e.target.value)} placeholder="5" style={inputStyle} /></Field>
+                <div style={{ flexBasis: "100%", fontSize: 11.5, color: T.inkSoft }}>Al registrar un mantenimiento, el jefe o administrador podrá anotar repuestos, servicio externo y horas-hombre (la mano de obra se calcula con esta tarifa). Todo es opcional: si no se conoce un costo, se deja en blanco. Los montos se ven en Análisis.</div>
+              </div>
+            )}
           </div>
           <div style={{ border: `1px dashed ${T.orange}`, borderRadius: 9, background: T.warnbg, padding: 14, margin: "4px 0 2px" }}>
             <div style={{ fontFamily: display, fontWeight: 800, fontSize: 13, color: "#8A5E0C", textTransform: "uppercase", letterSpacing: "0.03em" }}>Personaliza tu área (opcional)</div>
