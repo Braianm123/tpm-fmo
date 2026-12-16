@@ -4211,7 +4211,7 @@ function Analisis({ equipos, equiposActivos, atenciones, lecturas, jornadas, onE
           <div style={{ fontSize: 13, color: T.inkSoft, marginTop: 2 }}>Genera el reporte completo del área (resumen en palabras simples, KPIs, Pareto, confiabilidad, AMEF/NPR, consumible, jornadas y definiciones) con gráficas y la marca Mantta. El Excel incluye además las hojas de datos crudos con filtros.</div>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
-          <button style={{ ...btn(T.overlay), opacity: expFmt ? 0.6 : 1 }} disabled={!!expFmt} onClick={exportarReportePDF}>🖨 PDF</button>
+          <button style={{ ...btn("#0D1015"), opacity: expFmt ? 0.6 : 1 }} disabled={!!expFmt} onClick={exportarReportePDF}>🖨 PDF</button>
           <button style={{ ...btn(T.ok), opacity: expFmt === "excel" ? 0.6 : 1 }} disabled={!!expFmt} onClick={exportarReporteExcel}>{expFmt === "excel" ? "Generando…" : "⬇ Excel"}</button>
         </div>
       </section>
