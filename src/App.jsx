@@ -1105,7 +1105,7 @@ export default function TPMFMO() {
 
   const muestraInstalados = !area || area.usaInstalados;
   const muestraInventario = !!(area && area.usaInventario);
-  const tabs = [["tablero", "Tablero"], ["ordenes", "Órdenes"], ["equipos", "Equipos"], ["atencion", "Registrar"], ["jornadas", "Jornadas"], ...(muestraInstalados ? [["aires", "Equipos instalados"]] : []), ...(muestraInventario ? [["inventario", "Inventario"]] : []), ["diario", "Diario"], ["analisis", "Análisis"], ...(permisos.admin ? [["usuarios", "Usuarios"], ["areas", "Áreas"]] : []), ["guia", "Guía"]];
+  const tabs = [["tablero", "Tablero"], ["ordenes", "Órdenes"], ["calendario", "Calendario"], ["equipos", "Equipos"], ["atencion", "Registrar"], ["jornadas", "Jornadas"], ...(muestraInstalados ? [["aires", "Equipos instalados"]] : []), ...(muestraInventario ? [["inventario", "Inventario"]] : []), ["diario", "Diario"], ["analisis", "Análisis"], ...(permisos.admin ? [["usuarios", "Usuarios"], ["areas", "Áreas"]] : []), ["guia", "Guía"]];
 
   if (!supabase) return <PantallaMensaje titulo="Falta configurar" texto="Abre src/App.jsx y pega el Project URL y la anon key del proyecto de Supabase en las dos líneas marcadas al inicio del archivo." />;
   if (!autListo) return <PantallaMensaje titulo="MANTTA" texto="Iniciando…" />;
@@ -1287,6 +1287,7 @@ export default function TPMFMO() {
           </div>
         )}
         {tab === "tablero" && <Tablero equipos={equiposActivos} atenciones={atencionesF} lecturas={lecturasF} observaciones={observacionesF} alertasPrev={alertasPrev} alertasTemp={alertasTemp} irA={setTab} onIrEquipo={irAEquipo} onEjemplo={cargarEjemplo} onReal={cargarReal} area={area} />}
+        {tab === "calendario" && <Calendario equipos={equiposActivos} atenciones={atencionesF} ordenes={ordenesF} jornadas={jornadasF} area={area} onRegistrar={irARegistrar} onIrOrdenes={() => setTab("ordenes")} onVerEquipo={irAEquipo} />}
         {tab === "ordenes" && <Ordenes equipos={equiposActivos} ordenes={ordenesF} onCrear={crearOrden} onActualizar={actualizarOrden} onEliminar={eliminarOrden} puede={permisos.ordenes} />}
         {tab === "equipos" && <Equipos equipos={equiposF} atenciones={atencionesF} lecturas={lecturasF} observaciones={observacionesF} foco={focoEquipo} onAgregar={agregarEquipo} onEliminar={eliminarEquipo} onEditar={editarEquipo} onRegistrar={irARegistrar} onAgregarObs={agregarObservacion} onResolverObs={resolverObservacion} onEliminarObs={eliminarObservacion} onEliminarAtencion={eliminarAtencion} onEditarAtencion={pedirEditarAtencion} onReemplazar={reemplazarEquipo} puede={permisos.equipos} area={area} />}
         {tab === "atencion" && <Registrar equipos={equiposF} onAtencion={registrarAtencion} onLectura={registrarLectura} preseleccion={preseleccion} onObservacion={agregarObservacion} editar={editAtencion} onActualizar={actualizarAtencion} onCancelEdit={() => setEditAtencion(null)} area={area} />}
@@ -4561,6 +4562,262 @@ function Ordenes({ equipos, ordenes, onCrear, onActualizar, onEliminar, puede = 
           </div>
         );
       })}
+    </div>
+  );
+}
+
+/* ---- calendario de preventivos (generalizado por área) ---- */
+const calPF = (s) => { const [y, m, d] = String(s).slice(0, 10).split("-").map(Number); return new Date(Date.UTC(y, m - 1, d)); };
+const calISO = (d) => d.toISOString().slice(0, 10);
+const calMas = (s, n) => calISO(new Date(calPF(s).getTime() + n * 86400000));
+const calHoy = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+const calLunes = (s) => { const d = calPF(s); const w = (d.getUTCDay() + 6) % 7; return calMas(s, -w); };
+const CAL_MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+const CAL_DIAS = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
+const calTxt = (s) => { const d = calPF(s); return `${CAL_DIAS[(d.getUTCDay() + 6) % 7]} ${d.getUTCDate()} de ${CAL_MESES[d.getUTCMonth()]}`; };
+const calMix = (c, p) => `color-mix(in srgb, ${c} ${p}%, transparent)`;
+
+function Calendario({ equipos, atenciones, ordenes, jornadas, area, onRegistrar, onIrOrdenes, onVerEquipo }) {
+  const H = calHoy();
+  const termino = ((area && area.termino) || "equipo").toLowerCase();
+  const [vista, setVista] = useState(() => (typeof window !== "undefined" && window.innerWidth <= 640 ? "semana" : "mes"));
+  const [sel, setSel] = useState(H);
+  const [ger, setGer] = useState("");
+  const claveLim = `mantta-limite-dia-${(area && area.id) || "general"}`;
+  const leerLim = () => { try { const v = parseInt(localStorage.getItem(claveLim), 10); return v > 0 ? v : 5; } catch (e) { return 5; } };
+  const [limite, setLimite] = useState(leerLim);
+  useEffect(() => { setLimite(leerLim()); }, [claveLim]);
+  const cambiarLim = (v) => { const n = Math.max(1, Math.min(99, parseInt(v, 10) || 1)); setLimite(n); try { localStorage.setItem(claveLim, String(n)); } catch (e) {} };
+
+  const gerencias = useMemo(() => [...new Set(equipos.map(gerenciaDe))].sort((a, b) => a.localeCompare(b)), [equipos]);
+  const eqMap = useMemo(() => Object.fromEntries(equipos.map((e) => [e.id, e])), [equipos]);
+  const okGer = (g) => !ger || g === ger;
+
+  /* rango visible */
+  const primero = sel.slice(0, 8) + "01";
+  const ultimoMes = calISO(new Date(Date.UTC(calPF(primero).getUTCFullYear(), calPF(primero).getUTCMonth() + 1, 0)));
+  const desde = vista === "mes" ? calLunes(primero) : calLunes(sel);
+  const hasta = vista === "mes" ? calMas(calLunes(ultimoMes), 6) : calMas(desde, 6);
+  const fin30 = calMas(H, 30);
+  const tope = hasta > fin30 ? hasta : fin30;
+
+  const { ev, vencidos } = useMemo(() => {
+    const ev = {}; const vencidos = [];
+    const add = (f, x) => { (ev[f] = ev[f] || []).push(x); };
+    equipos.forEach((e) => {
+      if (!okGer(gerenciaDe(e)) || !(e.intervaloDias > 0) || !e.ultimoPrev) return;
+      let f = calMas(e.ultimoPrev, e.intervaloDias);
+      if (f < H) { vencidos.push({ k: "prev", e, f, atraso: diasEntre(f, H) }); return; }
+      let n = 0;
+      while (f <= tope && n < 400) { add(f, { k: "prev", e, proy: n > 0 }); f = calMas(f, e.intervaloDias); n++; }
+    });
+    atenciones.forEach((a) => {
+      const e = eqMap[a.equipoId];
+      if (a.tipo !== "preventiva" || !e || !okGer(gerenciaDe(e))) return;
+      const f = String(a.fecha).slice(0, 10);
+      if (f >= desde && f <= hasta) add(f, { k: "hecho", e });
+    });
+    ordenes.forEach((o) => {
+      if (o.estado === "cerrada" || !o.fechaVence) return;
+      const e = eqMap[o.equipoId];
+      if (ger && (!e || gerenciaDe(e) !== ger)) return;
+      const f = String(o.fechaVence).slice(0, 10);
+      if (f < H) vencidos.push({ k: "orden", o, e, f, atraso: diasEntre(f, H) });
+      else add(f, { k: "orden", o, e });
+    });
+    jornadas.forEach((j) => {
+      if (!j.fechaInicio || !okGer(j.gerencia || "")) return;
+      let f = String(j.fechaInicio).slice(0, 10); const ff = String(j.fechaFin || j.fechaInicio).slice(0, 10); let n = 0;
+      while (f <= ff && n < 62) { if (f >= desde && f <= hasta) add(f, { k: "jornada", j }); f = calMas(f, 1); n++; }
+    });
+    vencidos.sort((a, b) => b.atraso - a.atraso);
+    return { ev, vencidos };
+  }, [equipos, atenciones, ordenes, jornadas, ger, desde, hasta, tope, H]);
+
+  const carga = (f) => (ev[f] || []).filter((x) => x.k === "prev" || x.k === "orden").length;
+  const sumar = (a, b) => { let n = 0; for (let f = a; f <= b; f = calMas(f, 1)) n += carga(f); return n; };
+  const prox7 = sumar(H, calMas(H, 6));
+  const prox30 = sumar(H, fin30);
+  const diasSobre = (() => { let n = 0; for (let f = H; f <= fin30; f = calMas(f, 1)) if (carga(f) > limite) n++; return n; })();
+
+  const mover = (d) => {
+    if (vista === "semana") return setSel(calMas(sel, 7 * d));
+    const p = calPF(primero); setSel(calISO(new Date(Date.UTC(p.getUTCFullYear(), p.getUTCMonth() + d, 1))));
+  };
+  const titulo = vista === "mes"
+    ? `${CAL_MESES[calPF(primero).getUTCMonth()]} ${calPF(primero).getUTCFullYear()}`
+    : `${calPF(desde).getUTCDate()} ${CAL_MESES[calPF(desde).getUTCMonth()].slice(0, 3)} al ${calPF(hasta).getUTCDate()} ${CAL_MESES[calPF(hasta).getUTCMonth()].slice(0, 3)}`;
+
+  const chip = (txt, color) => <span style={{ display: "inline-block", fontFamily: mono, fontSize: 11, padding: "1px 5px", borderRadius: 3, background: calMix(color, 22), color, marginTop: 3, marginRight: 3, whiteSpace: "nowrap" }}>{txt}</span>;
+  const tarjeta = { background: T.panel, border: `1.5px solid ${T.line}`, borderRadius: 8, padding: 16 };
+  const crit = (e) => e && <span style={{ fontFamily: mono, fontSize: 10, color: T.orange, border: `1px solid ${calMix(T.orange, 50)}`, padding: "0 4px", borderRadius: 3 }}>CRIT. {e.criticidad}</span>;
+
+  const Fila = ({ x, f }) => {
+    const base = { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", padding: "8px 10px", background: T.bg, borderRadius: 0, marginTop: 6 };
+    if (x.k === "prev") {
+      const pasado = (f || H) < H;
+      return (
+        <div style={{ ...base, borderLeft: `3px solid ${x.e.criticidad === "A" ? T.danger : T.ok}` }}>
+          <strong style={{ fontFamily: mono, fontSize: 14, color: T.ink }}>{x.e.nombre}</strong>{crit(x.e)}
+          <span style={{ fontSize: 12, color: T.inkSoft, flex: "1 1 140px" }}>{[x.e.tipo, gerenciaDe(x.e), x.atraso ? `vencido hace ${x.atraso} d` : x.proy ? "proyectado" : ""].filter(Boolean).join(" · ")}</span>
+          <span style={{ display: "flex", gap: 6 }}>
+            <button style={btnGhost(T.inkSoft)} onClick={() => onVerEquipo(x.e.nombre)}>Ficha</button>
+            {!pasado && <button style={btnGhost(T.ok)} onClick={() => onRegistrar(x.e.id, "preventiva")}>+ Preventivo</button>}
+          </span>
+        </div>
+      );
+    }
+    if (x.k === "hecho") return (
+      <div style={{ ...base, borderLeft: `3px solid ${T.ok}` }}>
+        <strong style={{ fontFamily: mono, fontSize: 14, color: T.ink }}>{x.e.nombre}</strong>
+        <span style={{ fontSize: 12, color: T.ok, flex: 1 }}>Preventivo realizado · {gerenciaDe(x.e)}</span>
+      </div>
+    );
+    if (x.k === "orden") return (
+      <div style={{ ...base, borderLeft: `3px solid ${T.steel}` }}>
+        <span style={{ fontFamily: mono, fontSize: 11, color: T.steel, border: `1px solid ${T.steel}`, padding: "0 4px", borderRadius: 3 }}>ORDEN</span>
+        <strong style={{ fontFamily: mono, fontSize: 14, color: T.ink }}>{x.e ? x.e.nombre : "Sin " + termino}</strong>
+        <span style={{ fontSize: 12, color: T.inkSoft, flex: "1 1 140px" }}>{[x.o.descripcion, `prioridad ${x.o.prioridad}`, x.atraso ? `vencida hace ${x.atraso} d` : ""].filter(Boolean).join(" · ")}</span>
+        <button style={btnGhost(T.steel)} onClick={onIrOrdenes}>Ver órdenes</button>
+      </div>
+    );
+    return (
+      <div style={{ ...base, borderLeft: `3px solid ${T.frio}` }}>
+        <span style={{ fontFamily: mono, fontSize: 11, color: T.frio, border: `1px solid ${T.frio}`, padding: "0 4px", borderRadius: 3 }}>JORNADA</span>
+        <span style={{ fontSize: 13, color: T.ink, flex: 1 }}>{[x.j.gerencia, x.j.equiposAtendidos ? `${x.j.equiposAtendidos} ${termino}s atendidos` : "", x.j.tecnico].filter(Boolean).join(" · ")}</span>
+      </div>
+    );
+  };
+  const ordenar = (xs) => { const o = { orden: 0, prev: 1, jornada: 2, hecho: 3 }; return [...xs].sort((a, b) => o[a.k] - o[b.k] || ((a.e && a.e.criticidad) || "Z").localeCompare((b.e && b.e.criticidad) || "Z")); };
+
+  const Celda = ({ f }) => {
+    const xs = ev[f] || []; const d = calPF(f).getUTCDate();
+    const fuera = vista === "mes" && f.slice(0, 7) !== primero.slice(0, 7);
+    const prev = xs.filter((x) => x.k === "prev"); const hechos = xs.filter((x) => x.k === "hecho").length;
+    const ords = xs.filter((x) => x.k === "orden").length; const jor = xs.some((x) => x.k === "jornada");
+    const c = carga(f); const sobre = f >= H && c > limite; const hayA = prev.some((x) => x.e.criticidad === "A");
+    const esSel = f === sel;
+    return (
+      <button onClick={() => setSel(f)} aria-label={`${calTxt(f)}: ${c} pendientes`} aria-pressed={esSel}
+        style={{ minHeight: 62, padding: "4px 5px", textAlign: "left", verticalAlign: "top", cursor: "pointer", fontFamily: body, background: esSel ? calMix(T.orange, 14) : T.bg, border: `1.5px solid ${sobre ? T.danger : esSel ? T.orange : T.line}`, borderRadius: 6, opacity: fuera ? 0.45 : 1, outline: f === H ? `2px solid ${T.ok}` : "none", outlineOffset: -4, minWidth: 0, overflow: "hidden" }}>
+        <div style={{ fontFamily: mono, fontSize: 12, color: f < H ? T.inkSoft : T.ink, fontWeight: f === H ? 700 : 400 }}>{d}</div>
+        {prev.length > 0 && chip(`${prev.length}`, hayA ? T.danger : T.warn)}
+        {ords > 0 && chip(`OT ${ords}`, T.steel)}
+        {hechos > 0 && chip(`✓${hechos}`, T.ok)}
+        {jor && chip("J", T.frio)}
+      </button>
+    );
+  };
+
+  const dias = []; for (let f = desde; f <= hasta; f = calMas(f, 1)) dias.push(f);
+  const selXs = ordenar(ev[sel] || []);
+  const cSel = carga(sel);
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+      <section style={tarjeta}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          <h2 style={{ ...h2Style, margin: 0 }}>
+            Calendario de preventivos
+            <Ayuda texto={`Fechas calculadas con el último preventivo y la frecuencia de cada ${termino}. Al registrar un preventivo total, el ${termino} pasa solo a su siguiente fecha. También muestra las órdenes de trabajo abiertas por su fecha límite y las jornadas registradas. El límite por día marca en rojo los días con más pendientes de los que tu equipo puede atender.`} />
+          </h2>
+          <span style={{ marginLeft: "auto", display: "flex", gap: 6 }}>
+            {[["mes", "Mes"], ["semana", "Semana"]].map(([k, l]) => <button key={k} aria-pressed={vista === k} style={vista === k ? btn(T.orange, true) : btnGhost(T.inkSoft)} onClick={() => setVista(k)}>{l}</button>)}
+          </span>
+        </div>
+
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))", gap: 8, marginTop: 14 }}>
+          <button onClick={() => setSel(H)} style={{ textAlign: "left", cursor: "pointer", background: vencidos.length ? calMix(T.danger, 14) : T.bg, border: `1.5px solid ${vencidos.length ? T.danger : T.line}`, borderRadius: 6, padding: "8px 10px", fontFamily: body }}>
+            <div style={{ fontFamily: mono, fontSize: 11, color: T.inkSoft }}>VENCIDOS</div>
+            <div style={{ fontFamily: display, fontSize: 26, fontWeight: 700, color: vencidos.length ? T.danger : T.ok }}>{vencidos.length}</div>
+          </button>
+          <div style={{ background: T.bg, border: `1.5px solid ${T.line}`, borderRadius: 6, padding: "8px 10px" }}>
+            <div style={{ fontFamily: mono, fontSize: 11, color: T.inkSoft }}>PRÓXIMOS 7 DÍAS</div>
+            <div style={{ fontFamily: display, fontSize: 26, fontWeight: 700, color: T.orange }}>{prox7}</div>
+          </div>
+          <div style={{ background: T.bg, border: `1.5px solid ${T.line}`, borderRadius: 6, padding: "8px 10px" }}>
+            <div style={{ fontFamily: mono, fontSize: 11, color: T.inkSoft }}>PRÓXIMOS 30 DÍAS</div>
+            <div style={{ fontFamily: display, fontSize: 26, fontWeight: 700, color: T.ink }}>{prox30}</div>
+          </div>
+          <div style={{ background: T.bg, border: `1.5px solid ${diasSobre ? T.danger : T.line}`, borderRadius: 6, padding: "8px 10px" }}>
+            <div style={{ fontFamily: mono, fontSize: 11, color: T.inkSoft }}>DÍAS CON SOBRECARGA</div>
+            <div style={{ fontFamily: display, fontSize: 26, fontWeight: 700, color: diasSobre ? T.danger : T.ok }}>{diasSobre}<span style={{ fontSize: 13, color: T.inkSoft, fontFamily: mono, fontWeight: 400 }}> en 30 d</span></div>
+          </div>
+        </div>
+
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 12, alignItems: "flex-end" }}>
+          <label style={{ display: "flex", flexDirection: "column", gap: 4, flex: "1 1 180px", fontFamily: mono, fontSize: 11, color: T.inkSoft }}>
+            GERENCIA
+            <select style={inputStyle} value={ger} onChange={(e) => setGer(e.target.value)}>
+              <option value="">Todas</option>
+              {gerencias.map((g) => <option key={g} value={g}>{g}</option>)}
+            </select>
+          </label>
+          <label style={{ display: "flex", flexDirection: "column", gap: 4, width: 150, fontFamily: mono, fontSize: 11, color: T.inkSoft }}>
+            LÍMITE POR DÍA
+            <input type="number" min="1" max="99" style={inputStyle} value={limite} onChange={(e) => cambiarLim(e.target.value)} />
+          </label>
+        </div>
+
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 10, margin: "16px 0 10px" }}>
+          <button style={btnGhost(T.inkSoft)} aria-label="Anterior" onClick={() => mover(-1)}>‹</button>
+          <strong style={{ fontFamily: display, fontSize: 20, textTransform: "uppercase", minWidth: 170, textAlign: "center", color: T.ink }}>{titulo}</strong>
+          <button style={btnGhost(T.inkSoft)} aria-label="Siguiente" onClick={() => mover(1)}>›</button>
+          {sel !== H && <button style={btnGhost(T.ok)} onClick={() => setSel(H)}>Hoy</button>}
+        </div>
+
+        {vista === "mes" ? (
+          <>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(7, minmax(0, 1fr))", gap: 4, marginBottom: 4 }}>
+              {CAL_DIAS.map((d) => <div key={d} style={{ fontFamily: mono, fontSize: 11, color: T.inkSoft, textAlign: "center" }}>{d}</div>)}
+            </div>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(7, minmax(0, 1fr))", gap: 4 }}>
+              {dias.map((f) => <Celda key={f} f={f} />)}
+            </div>
+          </>
+        ) : (
+          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+            {dias.map((f) => {
+              const xs = ordenar(ev[f] || []); const c = carga(f); const sobre = f >= H && c > limite;
+              return (
+                <div key={f} style={{ border: `1.5px solid ${sobre ? T.danger : f === H ? T.ok : T.line}`, borderRadius: 6, padding: "8px 10px" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                    <strong style={{ fontFamily: display, fontSize: 17, textTransform: "uppercase", color: f === H ? T.ok : T.ink }}>{f === H ? "Hoy · " : ""}{calTxt(f)}</strong>
+                    <span style={{ marginLeft: "auto", fontFamily: mono, fontSize: 12, color: sobre ? T.danger : T.inkSoft }}>{c} pendiente{c === 1 ? "" : "s"}{sobre ? ` · supera el límite (${limite})` : ""}</span>
+                  </div>
+                  {xs.length ? xs.map((x, i) => <Fila key={i} x={x} f={f} />) : <div style={{ fontSize: 13, color: T.inkSoft, marginTop: 4 }}>Sin actividades.</div>}
+                </div>
+              );
+            })}
+          </div>
+        )}
+        <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 10, fontSize: 12, color: T.inkSoft }}>
+          <span>{chip("n", T.danger)} preventivos con críticos A</span>
+          <span>{chip("n", T.warn)} preventivos B o C</span>
+          <span>{chip("OT", T.steel)} órdenes</span>
+          <span>{chip("✓", T.ok)} realizados</span>
+          <span>{chip("J", T.frio)} jornada</span>
+          <span style={{ border: `1.5px solid ${T.danger}`, borderRadius: 4, padding: "0 5px" }}>supera el límite</span>
+        </div>
+      </section>
+
+      {vista === "mes" && (
+        <section style={tarjeta}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+            <strong style={{ fontFamily: display, fontSize: 20, textTransform: "uppercase", color: T.ink }}>{sel === H ? "Hoy · " : ""}{calTxt(sel)}</strong>
+            <span style={{ marginLeft: "auto", fontFamily: mono, fontSize: 12, color: sel >= H && cSel > limite ? T.danger : T.inkSoft }}>{cSel} pendiente{cSel === 1 ? "" : "s"}{sel >= H && cSel > limite ? ` · supera el límite (${limite}), conviene mover algunos` : ""}</span>
+          </div>
+          {selXs.length ? selXs.map((x, i) => <Fila key={i} x={x} f={sel} />) : <p style={{ fontSize: 14, color: T.inkSoft, margin: "8px 0 0" }}>Nada programado este día.</p>}
+        </section>
+      )}
+
+      {sel === H && vencidos.length > 0 && (
+        <section style={{ ...tarjeta, borderColor: T.danger }}>
+          <strong style={{ fontFamily: display, fontSize: 20, textTransform: "uppercase", color: T.danger }}>Vencidos ({vencidos.length})</strong>
+          <p style={{ fontSize: 13, color: T.inkSoft, margin: "4px 0 0" }}>Ya pasó su fecha. Atiéndelos primero o reprográmalos registrando el preventivo.</p>
+          {vencidos.map((x, i) => <Fila key={i} x={x} f={H} />)}
+        </section>
+      )}
     </div>
   );
 }
