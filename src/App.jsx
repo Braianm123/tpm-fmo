@@ -3056,7 +3056,7 @@ function computeReporte(ctx){
   const cacc={}; for(const a of fallas){const c=a.causa||"(sin causa)"; const o=cacc[c]||(cacc[c]={n:0,h:0}); o.n++; o.h+=+a.horasFuera||0;}
   const cItems = Object.entries(cacc).map(([c,v])=>({causa:c,...v})).sort((a,b)=>b.h-a.h);
   const totH = cItems.reduce((s,x)=>s+x.h,0)||1; let ac=0;
-  const pareto = cItems.map(x=>{ac+=x.h; return {...x, pct:x.h/totH, acum:ac/totH};});
+  const pareto = cItems.map(x=>{ac+=x.h; return {...x, h:Math.round(x.h*10)/10, pct:x.h/totH, acum:ac/totH};});
   let corte80=0; for(let i=0;i<pareto.length;i++){corte80=i+1; if(pareto[i].acum>=0.8) break;}
 
   // fallas por mes
@@ -3154,7 +3154,7 @@ function svgHBar(items,{w=330,h=240,title="",color=C.amber,maxItems=12}={}){
   return svgWrap(w,h,bars,title);
 }
 function svgVStacked(groups,series,{w=330,h=240,title="",legend=true,stacked=true}={}){
-  const n=groups.length||1; const top=36,bot=h-26,x0=40,x1=w-16; const gw=(x1-x0)/n;
+  const n=groups.length||1; const top=52,bot=h-26,x0=40,x1=w-16; const gw=(x1-x0)/n;
   const totals=groups.map(g=>stacked? g.values.reduce((s,v)=>s+v,0): Math.max(...g.values));
   const max=Math.max(1,...totals); let out="";
   out+=`<line x1="${x0}" y1="${bot}" x2="${x1}" y2="${bot}" stroke="${C.line}"/>`;
@@ -3162,7 +3162,7 @@ function svgVStacked(groups,series,{w=330,h=240,title="",legend=true,stacked=tru
     if(stacked){let yy=bot; g.values.forEach((v,si)=>{const bh=(bot-top)*(v/max); yy-=bh; out+=`<rect x="${cx+gw*0.22}" y="${yy}" width="${gw*0.56}" height="${Math.max(0,bh)}" fill="${series[si].color}"/>`;});}
     else{const bw=gw*0.56/g.values.length; g.values.forEach((v,si)=>{const bh=(bot-top)*(v/max); out+=`<rect x="${cx+gw*0.22+bw*si}" y="${bot-bh}" width="${bw*0.9}" height="${Math.max(0,bh)}" fill="${series[si].color}"/>`;});}
     out+=T(cx+gw/2,bot+13,g.label,{size:9,anchor:"middle"});});
-  if(legend) series.forEach((s,i)=>{out+=`<rect x="${x0+i*90}" y="${top-18}" width="10" height="10" fill="${s.color}"/>`+T(x0+i*90+14,top-9,s.name,{size:9});});
+  if(legend) series.forEach((s,i)=>{out+=`<rect x="${x0+i*90}" y="34" width="10" height="10" fill="${s.color}"/>`+T(x0+i*90+14,43,s.name,{size:9});});
   return svgWrap(w,h,out,title);
 }
 function svgPareto(items,{w=360,h=250,title="",color=C.amber,maxItems=10}={}){
@@ -3215,7 +3215,7 @@ function buildHTML(R){
    <div class="kpis">${kpi("Equipos totales",R.total,`Criticidad A/B/C: ${R.critC.A.n} / ${R.critC.B.n} / ${R.critC.C.n}`)}${kpi("Al dia",R.aldia,`de ${R.total} equipos`,C.ok)}${kpi("Preventivo vencido",R.venc,"ya debian revisarse",C.danger)}${kpi("Cumplimiento",pct(R.cumpl),`${semTxt} · meta 90 %`,sem)}</div>
    <div class="kpis">${kpi("Fallas registradas",R.n_fallas,`en ${R.dias} dias`)}${kpi("Horas fuera de servicio",fmt(R.horas_tot),"tiempo total parado",C.danger)}${kpi("MTTR · reparacion",fmt(R.mttr,1),"horas por falla")}${hasCons?kpi(R.consNom+" consumido",fmt(R.cons_tot,1),`${R.consUni} · ${R.susp.length} sospechosos`,C.amber2):kpi("Reincidentes",R.reinc.length,"equipos con 2+ fallas",C.amber2)}</div>
    <div class="kpis">${kpi("MTBF · entre fallas",fmt(R.mtbf_d),"dias promedio")}${kpi("Confiabilidad 30 dias",pct(R.R30),"prob. de no fallar",C.ok)}${kpi("Disponibilidad",pct(R.disp),"tiempo en operacion")}${kpi("Preventivos registrados",R.prev_reg,`en ${R.n_jorn} jornadas`)}</div>
-   <div class="charts">${[doh,ubar,crit,hasFallas?par:"",hasFallas?mes:"",hasFallas?topf:""].filter(Boolean).join("")}</div></section>`;
+   <div class="charts c3">${[doh,ubar,crit,hasFallas?par:"",hasFallas?mes:"",hasFallas?topf:""].filter(Boolean).join("")}</div></section>`;
 
   // Plan preventivo
   const planRows=R.ubicRank.map(u=>{const p=u.inv?u.v/u.inv:0; const lv=p>=0.3?"Critico":(p>0?"Atencion":"Al dia"); const col=lv==="Critico"?C.danger:(lv==="Atencion"?C.warn:C.ok);
@@ -3224,7 +3224,8 @@ function buildHTML(R){
     `<div class="two"><div>${tbl(["Ubicacion","Inventario","Vencidos","% vencido","Alerta"],planRows)}</div>
      <div>${tbl(["Criticidad","Equipos","Vencidos","% venc"],["A","B","C"].map(c=>[c,R.critC[c].n,R.critC[c].v,fmt(R.critC[c].n?R.critC[c].v/R.critC[c].n*100:0,0)+" %"]))}
      <h4>Equipos por tipo</h4>${tbl(["Tipo","Equipos","% total"],R.tipoRank.map(t=>[t.t,t.n,fmt(t.n/R.total*100,0)+" %"]))}</div></div>
-     <div class="charts">${svgHBar(R.ubicRank.map(u=>({label:u.u,value:u.v})),{title:"Ubicaciones con equipos vencidos",w:360})}${crit}${svgHBar(R.tipoRank.map(t=>({label:t.t,value:t.n})),{title:"Equipos por tipo",color:C.amber2,w:360})}</div>`);
+     <div class="charts">${svgHBar(R.ubicRank.map(u=>({label:u.u,value:u.v})),{title:"Ubicaciones con equipos vencidos",w:360})}${crit}${svgHBar(R.tipoRank.map(t=>({label:t.t,value:t.n})),{title:"Equipos por tipo",color:C.amber2,w:360})}
+       <div class="insight"><h4>Lectura del plan</h4><p>Cumplimiento del area: <b style="color:${R.cumpl>=0.9?C.ok:(R.cumpl>=0.7?C.warn:C.danger)}">${fmt(R.cumpl*100,1)} %</b> (${R.aldia} al dia de ${R.total}).</p><p>Los equipos de <b>criticidad A</b> vencidos (${R.critC.A.v} de ${R.critC.A.n}) son los primeros a programar.</p>${R.ubicRank.length?`<p>Empieza por <b>${R.ubicRank[0].u}</b> y <b>${R.ubicRank.length>1?R.ubicRank[1].u:""}</b>, que concentran el mayor atraso.</p>`:""}</div></div>`);
 
   // Priorizacion por criticidad
   const mcell=(crank,col,val)=>{const score=(3-crank)+col; const bg=score>=3?C.danger:(score>=2?C.warn:(val>0?C.ok:"#fff")); const co=score>=1&&val>0?"#fff":C.ink; return `<td style="background:${bg};color:${co};text-align:center;font-weight:700">${val}</td>`;};
@@ -3237,7 +3238,8 @@ function buildHTML(R){
     `<div class="two"><div><h4>Matriz de criticidad (equipos)</h4>${matrizTbl}<p class="note">Rojo = critico y repite fallas (atender primero). Verde = bajo riesgo.</p>${confTbl}</div>
      <div><h4>Equipos a priorizar (Top 15 por indice)</h4>${tbl(["Equipo · Ubicacion","Crit.","Fallas","Horas","Vencido","Indice","Prioridad"],prioRows)}</div></div>
      <p class="note">Indice de prioridad = peso de criticidad (A=5, B=3, C=1) x (fallas + 1) x (1 + horas/24) x (1,3 si esta vencido). Mayor indice = atender primero.</p>
-     <div class="charts">${svgHBar(R.prio.slice(0,12).map(p=>({label:p.nombre,value:p.idx})),{title:"Equipos por indice de prioridad (Top 12)",w:420})}</div>`);
+     <div class="charts">${svgHBar(R.prio.slice(0,12).map(p=>({label:p.nombre,value:p.idx})),{title:"Equipos por indice de prioridad (Top 12)",w:420})}
+       <div class="insight"><h4>Como usar esta priorizacion</h4>${(()=>{const a=R.prio.filter(p=>p.banda==="Alta").length,m=R.prio.filter(p=>p.banda==="Media").length,b=R.prio.filter(p=>p.banda==="Baja").length;return `<p>De ${R.total} equipos: <b style="color:${C.danger}">${a} en prioridad Alta</b>, ${m} Media y ${b} Baja.</p><p>Arranca el plan por los de prioridad Alta (criticos que repiten fallas o estan vencidos), luego Media. Los de prioridad Baja pueden ir a frecuencia normal.</p><p>Cruza esta lista con el AMEF: un equipo de prioridad Alta cuya falla principal tenga NPR alto es el caso mas urgente.</p>`;})()}</div></div>`);
 
   // Fallas
   const parRows=R.pareto.map((p,i)=>[{v:p.causa,bg:i<R.corte80?C.yellowbg:""},p.n,p.h,fmt(p.pct*100,1)+" %",fmt(p.acum*100,1)+" %"]);
@@ -3247,14 +3249,17 @@ function buildHTML(R){
      <div>${tbl(["Mes","Fallas","Horas","Prev."],R.mesData.map(m=>[m.lab,m.n,m.h,m.p]))}
        <h4>Fallas por ubicacion</h4>${tbl(["Ubicacion","Fallas","Horas","H/falla"],R.ubicFail.map(u=>[u.u,u.n,u.h,fmt(u.h/u.n,1)]))}</div></div>
      <h4>Equipos que mas fallaron (Top 10)</h4>${tbl(["Equipo · Ubicacion","Fallas","Horas","MTBF(d)","MTTR(h)","Disp."],R.topEq.slice(0,10).map(e=>[`${e.nombre} · ${e.ubic}`,e.n,e.h,e.mtbf,e.mttr,fmt(e.disp*100,1)+" %"]))}
-     <div class="charts">${par}${mes}${svgHBar(R.ubicFail.map(u=>({label:u.u,value:u.h})),{title:"Horas fuera por ubicacion",color:C.danger,w:360})}</div>`);
+     <div class="charts">${par}${mes}${svgHBar(R.ubicFail.map(u=>({label:u.u,value:u.h})),{title:"Horas fuera por ubicacion",color:C.danger,w:360})}
+       <div class="insight"><h4>Donde atacar las fallas</h4>${R.pareto.length?`<p>Las causas <b>${R.pareto.slice(0,R.corte80).map(p=>p.causa).join(", ")}</b> explican el 80 % de las horas perdidas. Atacar esas primero da el mayor retorno.</p>`:""}${R.ubicFail.length?`<p>La ubicacion con mas horas fuera de servicio es <b>${R.ubicFail[0].u}</b> (${R.ubicFail[0].h} h).</p>`:""}${R.reinc.length?`<p><b>${R.reinc.length} equipos</b> fallaron 2 o mas veces: son candidatos a revision a fondo (ver AMEF y priorizacion).</p>`:""}</div></div>`);
 
   // Consumible y repuestos
   const consRows=R.consumo.slice(0,16).map(c=>[c.nombre,c.ubic,c.kg,c.recargas,{v:c.susp?"Si":"No",bg:c.susp?C.danger:C.ok,color:"#fff"}]);
   const consKpis=[hasCons?kpi(R.consNom+" consumido",fmt(R.cons_tot,1),R.consUni+" total",C.amber2):"",hasCons?kpi("Equipos con recarga",R.n_recarga,"al menos una vez"):"",hasCons?kpi("Sospechosos",R.susp.length,`consumo repetido · ${fmt(R.kg_susp,1)} ${R.consUni}`,C.danger):"",hasReps?kpi("Tipos de repuesto",R.repRank.length,"distintos usados"):""].filter(Boolean).join("");
   const consLeft=hasCons?`<div>${tbl(["Equipo","Ubicacion",R.consUni,"Recargas","¿Sosp.?"],consRows)}</div>`:"";
   const consRight=hasReps?`<div>${tbl(["Repuesto","Veces","Equipos","Ultimo uso"],R.repRank.slice(0,10).map(r=>[r.r,r.n,r.eq,r.ult]))}</div>`:"";
-  const consCharts=[hasCons?svgHBar(R.consumo.slice(0,12).map(c=>({label:c.nombre,value:c.kg})),{title:R.consNom+" por equipo (Top 12)",w:360}):"",hasReps?svgHBar(R.repRank.map(r=>({label:r.r,value:r.n})),{title:"Repuestos mas usados",color:C.amber2,w:360}):""].filter(Boolean).join("");
+  const consItems=[hasCons?svgHBar(R.consumo.slice(0,12).map(c=>({label:c.nombre,value:c.kg})),{title:R.consNom+" por equipo (Top 12)",w:360}):"",hasReps?svgHBar(R.repRank.map(r=>({label:r.r,value:r.n})),{title:"Repuestos mas usados",color:C.amber2,w:360}):""].filter(Boolean);
+  if(consItems.length===1){ consItems.push(`<div class="insight"><h4>Que mirar aqui</h4>${hasCons?`<p>Se consumieron <b>${fmt(R.cons_tot,1)} ${R.consUni}</b> de ${R.consNom.toLowerCase()}. <b style="color:${C.danger}">${R.susp.length} equipos</b> recibieron 2 o mas recargas: son los sospechosos de fuga o desgaste, hay que revisarlos antes de volver a cargar.</p>`:`<p>Se registraron <b>${R.repRank.length} tipos de repuesto</b>. Los que mas se repiten suelen apuntar a una falla de fondo que conviene atacar con el AMEF.</p>`}</div>`); }
+  const consCharts=consItems.join("");
   const consSh = sheet(`${R.consNom.toUpperCase()} Y REPUESTOS`,`Consumo del area, equipos con consumo repetido (posible fuga o desgaste) y repuestos mas usados.`,
     `<div class="kpis">${consKpis}</div><div class="two">${consLeft}${consRight}</div><div class="charts">${consCharts}</div>`);
 
@@ -3263,17 +3268,20 @@ function buildHTML(R){
     `<div class="kpis">${kpi("Jornadas",R.n_jorn,"visitas")}${kpi("Equipos atendidos",R.equipos_atend,"en total")}${kpi("Promedio",R.n_jorn?fmt(R.equipos_atend/R.n_jorn,1):"—","equipos por visita")}</div>
      ${tbl(["Jornada","Inicio","Fin","Equipos","Cuadrilla","Tipos atendidos"],R.jorn.map(j=>[j.nombre,j.ini,j.fin,j.equipos,j.tec,j.comp]))}
      <h4>Equipos atendidos por cuadrilla</h4>${tbl(["Cuadrilla","Jornadas","Equipos"],R.tecRank.map(t=>[t.t,t.j,t.e]))}
-     <div class="charts">${svgHBar(R.jorn.map(j=>({label:j.nombre,value:j.equipos})),{title:"Equipos atendidos por jornada",w:360})}</div>`);
+     <div class="charts">${svgHBar(R.jorn.map(j=>({label:j.nombre,value:j.equipos})),{title:"Equipos atendidos por jornada",w:360})}
+       <div class="insight"><h4>Lectura de las jornadas</h4><p>Se realizaron <b>${R.n_jorn} jornadas</b> que atendieron <b>${R.equipos_atend} equipos</b> en total (promedio ${R.n_jorn?fmt(R.equipos_atend/R.n_jorn,1):"—"} por jornada).</p>${R.ubicRank.length?`<p>Donde mas conviene programar la proxima jornada: <b>${R.ubicRank[0].u}</b> (${R.ubicRank[0].v} equipos con preventivo vencido).</p>`:""}<p>Mas jornadas enfocadas en las ubicaciones con mas vencidos es lo que sube el cumplimiento del plan.</p></div></div>`);
 
   // AMEF
   const amRows=R.amef.map(a=>{const pr=a.npr>=125?"Alta":(a.npr>=60?"Media":"Baja"); const col=pr==="Alta"?C.danger:(pr==="Media"?C.warn:C.ok);
     return [{v:a.modo,bg:a.npr>=125?C.yellowbg:""},a.efecto,a.S,a.O,a.D,{v:a.npr,bg:a.npr>=125?C.yellowbg:""},{v:pr,bg:col,color:"#fff"}];});
   let acn=0; const tnpr=R.amef.reduce((s,a)=>s+a.npr,0)||1;
-  const amChart=svgPareto(R.amef.map(a=>{acn+=a.npr; return {label:a.modo,value:a.npr,cum:acn/tnpr};}),{title:"Pareto de NPR por modo de falla",w:620,h:270,maxItems:12});
+  const amChart=svgPareto(R.amef.map(a=>{acn+=a.npr; return {label:a.modo,value:a.npr,cum:acn/tnpr};}),{title:"Pareto de NPR por modo de falla",w:440,h:260,maxItems:12});
+  const amAlta=R.amef.filter(a=>a.npr>=125).length, amMedia=R.amef.filter(a=>a.npr>=60&&a.npr<125).length;
+  const amInsight=`<div class="insight"><h4>Como usar el AMEF</h4><p>Hay <b style="color:${C.danger}">${amAlta} modos de prioridad Alta</b> y ${amMedia} Media. El de mayor NPR es <b>${R.amef[0].modo}</b> (NPR ${R.amef[0].npr}).</p><p>Para bajar el NPR tienes tres palancas: reducir la <b>ocurrencia</b> (mas preventivo en la causa), la <b>gravedad</b> (redundancia o proteccion) o mejorar la <b>deteccion</b> (inspeccion o sensores).</p><p>Cruza este orden con la priorizacion por equipo: un equipo de prioridad Alta cuya causa principal este arriba en este Pareto es el caso mas urgente del plan.</p></div>`;
   const amSh = sheet("AMEF · PRIORIZACION POR NPR","NPR = Severidad x Ocurrencia x Deteccion. Los modos con mayor NPR son los que conviene atacar primero (base para el plan con DMAIC).",
     `${tbl(["Modo de falla","Efecto","Sev.","Ocu.","Det.","NPR","Prioridad"],amRows)}
      <p class="note">S, O y D de 1 a 10. NPR >= 125 prioridad alta (amarillo), 60-124 media, < 60 baja.</p>
-     <div class="charts">${amChart}</div>`);
+     <div class="charts">${amChart}${amInsight}</div>`);
 
   // Guia
   const glos=[["Cumplimiento del plan","% de equipos al dia con su preventivo.","Mas alto es mejor."],
@@ -3289,26 +3297,31 @@ function buildHTML(R){
     tbl(["Termino","En palabras simples","Como leerlo"],glos));
 
   const css=`*{box-sizing:border-box}body{margin:0;font-family:Arial,Helvetica,sans-serif;color:${C.ink};font-size:12px}
-   .pg{padding:22px 26px;page-break-after:always}
-   .bar{background:${C.carbon};color:#fff;font-size:17px;font-weight:700;padding:9px 14px;display:flex;justify-content:space-between;align-items:center}
+   .pg{padding:14px 22px 6px}
+   .bar{background:${C.carbon};color:#fff;font-size:16px;font-weight:700;padding:9px 14px;display:flex;justify-content:space-between;align-items:center;page-break-after:avoid;margin-top:6px}
    .bar b{color:${C.amber};font-size:13px}
-   .sub{color:${C.gray};font-size:10px;margin:5px 0 10px}
-   h3{color:${C.carbon};font-size:13px;margin:12px 0 6px;text-transform:uppercase}
-   h4{color:${C.carbon};font-size:12px;margin:14px 0 5px}
+   .sub{color:${C.gray};font-size:10px;margin:5px 0 10px;page-break-after:avoid}
+   h3{color:${C.carbon};font-size:13px;margin:12px 0 6px;text-transform:uppercase;page-break-after:avoid}
+   h4{color:${C.carbon};font-size:12px;margin:12px 0 5px;page-break-after:avoid}
    ul.simple{margin:0;padding-left:16px} ul.simple li{margin:3px 0}
-   .kpis{display:flex;gap:10px;margin:10px 0}
+   .kpis{display:flex;gap:10px;margin:10px 0;page-break-inside:avoid}
    .kpi{flex:1;background:${C.light};padding:9px 11px;border-radius:4px}
    .kl{font-size:9px;color:${C.gray};font-weight:700;text-transform:uppercase}
    .kv{font-size:24px;font-weight:700;line-height:1.1;margin:2px 0}
    .kf{font-size:8px;color:${C.gray}}
-   table{border-collapse:collapse;width:100%;margin:4px 0 8px;font-size:10px}
+   table{border-collapse:collapse;width:100%;margin:4px 0 8px;font-size:10px;page-break-inside:avoid}
    th{background:${C.carbon};color:#fff;font-weight:700;padding:4px 6px;text-align:center;border:1px solid ${C.line}}
    td{padding:3px 6px;border:1px solid ${C.line}}
    .two{display:flex;gap:16px} .two>div{flex:1}
-   .charts{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
-   .charts svg{border:1px solid ${C.line};border-radius:4px;background:#fff}
+   .charts{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:8px;align-items:start}
+   .charts.c3{grid-template-columns:repeat(3,1fr)}
+   .charts.c1{grid-template-columns:1fr}
+   .charts svg{width:100%;height:auto;border:1px solid ${C.line};border-radius:4px;background:#fff;page-break-inside:avoid}
+   .insight{background:${C.light};border-radius:4px;padding:11px 13px;font-size:11px;line-height:1.5;color:${C.ink}}
+   .insight h4{margin:0 0 5px}
    .note{font-size:9px;color:${C.gray};font-style:italic;margin:2px 0}
-   @media print{.pg{padding:14px}}`;
+   section{page-break-inside:auto}
+   @media print{.pg{padding:10px 16px}}`;
   const secciones=[panel,plan,priSh,hasFallas?fallasSh:"",hasConsSheet?consSh:"",hasJorn?jSh:"",hasAmef?amSh:"",guia].filter(Boolean).join("");
   return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Reporte Mantta</title><style>${css}</style></head><body>${secciones}</body></html>`;
 }
@@ -4198,7 +4211,7 @@ function Analisis({ equipos, equiposActivos, atenciones, lecturas, jornadas, onE
           <div style={{ fontSize: 13, color: T.inkSoft, marginTop: 2 }}>Genera el reporte completo del área (resumen en palabras simples, KPIs, Pareto, confiabilidad, AMEF/NPR, consumible, jornadas y definiciones) con gráficas y la marca Mantta. El Excel incluye además las hojas de datos crudos con filtros.</div>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
-          <button style={{ ...btn(T.ink), opacity: expFmt ? 0.6 : 1 }} disabled={!!expFmt} onClick={exportarReportePDF}>🖨 PDF</button>
+          <button style={{ ...btn(T.overlay), opacity: expFmt ? 0.6 : 1 }} disabled={!!expFmt} onClick={exportarReportePDF}>🖨 PDF</button>
           <button style={{ ...btn(T.ok), opacity: expFmt === "excel" ? 0.6 : 1 }} disabled={!!expFmt} onClick={exportarReporteExcel}>{expFmt === "excel" ? "Generando…" : "⬇ Excel"}</button>
         </div>
       </section>
