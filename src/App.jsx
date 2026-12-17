@@ -3400,10 +3400,27 @@ function computeReporte(ctx){
   }
   amef.sort((a,b)=>b.npr-a.npr);
 
+  // Costos (solo llegan si quien genera el reporte es admin o jefe y el area los usa)
+  let costos=null;
+  { const tc=(a)=>(+a.costo.repuestos||0)+(+a.costo.servicio||0)+(+a.costo.manoObra||0);
+    const conC=atenciones.filter(a=>a.costo&&tc(a)>0);
+    if(conC.length){
+      const r2=(x)=>Math.round(x*100)/100; const sum=(xs,f)=>xs.reduce((s,a)=>s+f(a),0);
+      const cp=conC.filter(a=>a.tipo==="preventiva"), cc=conC.filter(a=>a.tipo==="correctiva");
+      const total=sum(conC,tc), tPrev=sum(cp,tc), tCorr=sum(cc,tc);
+      const mm={}; conC.forEach(a=>{const m=String(a.fecha).slice(0,7); const o=mm[m]||(mm[m]={p:0,c:0,o:0}); const t=tc(a); if(a.tipo==="preventiva")o.p+=t; else if(a.tipo==="correctiva")o.c+=t; else o.o+=t;});
+      const meses=Object.keys(mm).sort().slice(-12).map(m=>({lab:MES[+m.slice(5,7)-1]+" "+m.slice(2,4),p:r2(mm[m].p),c:r2(mm[m].c),o:r2(mm[m].o)}));
+      const agr=(key,xs,extra)=>{const o={}; xs.forEach(a=>{const k=key(a); const r=o[k]||(o[k]={k,t:0,n:0,f:0,...(extra?extra(a):{})}); r.t+=tc(a); r.n++; if(a.tipo==="correctiva")r.f++;}); return Object.values(o).map(r=>({...r,t:r2(r.t)})).sort((a,b)=>b.t-a.t);};
+      costos={ n:conC.length, nTot:atenciones.length, total:r2(total), tPrev:r2(tPrev), tCorr:r2(tCorr), tOtro:r2(total-tPrev-tCorr),
+        promFalla:cc.length?r2(tCorr/cc.length):null, promPrev:cp.length?r2(tPrev/cp.length):null,
+        rep:r2(sum(conC,a=>+a.costo.repuestos||0)), mo:r2(sum(conC,a=>+a.costo.manoObra||0)), serv:r2(sum(conC,a=>+a.costo.servicio||0)), hh:r2(sum(conC,a=>+a.costo.horasHombre||0)),
+        meses, porEq:agr(a=>a.equipoId,conC,a=>({nombre:a._nombre,ubic:a._gerencia})).slice(0,10), porGer:agr(a=>a._gerencia||"(sin ubicacion)",conC), porCausa:agr(a=>a.causa||"(sin causa)",cc).slice(0,8) };
+    } }
+
   return { area,consNom,consUni,usaRef,termino, corte, dias, total,venc,aldia,cumpl, critC, ubicRank, tipoRank, consTipoRank,
     n_fallas,horas_tot,mttr,mtbf_d,disp,lambda,R30, pareto,corte80, mesData, ubicFail, topEq, reinc,
     consumo,cons_tot,susp,kg_susp,n_recarga:consumo.length, repRank, jorn,equipos_atend,n_jorn:jornadas.length,tecRank,
-    prev_reg:prevs.length, amef, prio, maxIdx, matriz, confByCrit };
+    prev_reg:prevs.length, amef, prio, maxIdx, matriz, confByCrit, costos };
 }
 
 /* ================= SVG CHARTS ================= */
@@ -3542,6 +3559,22 @@ function buildHTML(R){
   const consSh = sheet(`${R.consNom.toUpperCase()} Y REPUESTOS`,`Consumo del area, equipos con consumo repetido (posible fuga o desgaste) y repuestos mas usados.`,
     `<div class="kpis">${consKpis}</div><div class="two">${consLeft}${consRight}</div><div class="charts">${consCharts}</div>`);
 
+  // Costos
+  let coSh="";
+  if(R.costos){ const K=R.costos; const usd=(n)=>"$ "+fmt(n,n%1?2:0); const pc=(x)=>K.total?Math.round(x/K.total*100):0;
+    const coChart=svgVStacked(K.meses.map(m=>({label:m.lab,values:[m.p,m.c,m.o]})),[{name:"Preventivo",color:C.ok},{name:"Correctivo",color:C.danger},{name:"Revision",color:C.gray}],{title:"Costo por mes (USD)",w:360,h:250});
+    const coEq=svgHBar(K.porEq.map(e=>({label:e.nombre,value:e.t})),{title:"Equipos mas costosos (USD)",color:C.amber2,w:360,h:250});
+    const top=K.porEq[0];
+    const coIns=`<div class="insight"><h4>Lectura de los costos</h4><p>${K.tCorr>K.tPrev?`Se gasta mas en <b style="color:${C.danger}">correctivos (${usd(K.tCorr)})</b> que en preventivos (${usd(K.tPrev)}). Reforzar el preventivo en los equipos que mas fallan suele bajar el costo total.`:`El gasto <b style="color:${C.ok}">preventivo (${usd(K.tPrev)})</b> supera al correctivo (${usd(K.tCorr)}): el mantenimiento esta mayormente planificado.`}</p>${top&&pc(top.t)>=20?`<p><b>${esc(top.nombre)}</b> concentra el ${pc(top.t)} % del gasto: conviene evaluar su condicion.</p>`:""}<p class="note">${K.n} de ${K.nTot} registros del periodo tienen costo cargado. Los registros sin costo no entran en los promedios.</p></div>`;
+    coSh = sheet("COSTOS DE MANTENIMIENTO","Costos en dolares (USD) cargados en cada mantenimiento: repuestos y materiales, servicio externo y mano de obra.",
+      `<div class="kpis">${kpi("Total del periodo",usd(K.total),`${K.n} registros con costo`)}${kpi("Preventivo / correctivo",`${pc(K.tPrev)} / ${pc(K.tCorr)} %`,"del gasto total")}${kpi("Costo prom. por falla",K.promFalla==null?"—":usd(K.promFalla),"correctivos",C.danger)}${kpi("Costo prom. preventivo",K.promPrev==null?"—":usd(K.promPrev),"por preventivo",C.ok)}</div>
+       <div class="two"><div>${tbl(["Concepto","USD","%"],[["Repuestos y materiales",usd(K.rep),pc(K.rep)+" %"],["Mano de obra",usd(K.mo),pc(K.mo)+" %"],["Servicio externo",usd(K.serv),pc(K.serv)+" %"],[{v:"Total",bg:C.light},{v:usd(K.total),bg:C.light},{v:"100 %",bg:C.light}]])}${K.hh?`<p class="note">${fmt(K.hh,1)} horas-hombre en total.</p>`:""}
+         <h4>Por ubicacion</h4>${tbl(["Ubicacion","USD","%"],K.porGer.slice(0,10).map(g=>[g.k,usd(g.t),pc(g.t)+" %"]))}</div>
+         <div><h4>Equipos mas costosos (Top 10)</h4>${tbl(["Equipo · Ubicacion","Fallas","Reg.","USD"],K.porEq.map(e=>[`${e.nombre} · ${e.ubic||""}`,e.f,e.n,usd(e.t)]))}
+         ${K.porCausa.length?`<h4>Costo de fallas por causa</h4>${tbl(["Causa","Fallas","USD"],K.porCausa.map(c=>[c.k,c.n,usd(c.t)]))}`:""}</div></div>
+       <div class="charts c3">${coChart}${coEq}${coIns}</div>`);
+  }
+
   // Jornadas
   const jSh = sheet("JORNADAS DE MANTENIMIENTO","Una jornada es una visita programada de la cuadrilla a una ubicacion para hacer el preventivo de varios equipos seguidos.",
     `<div class="kpis">${kpi("Jornadas",R.n_jorn,"visitas")}${kpi("Equipos atendidos",R.equipos_atend,"en total")}${kpi("Promedio",R.n_jorn?fmt(R.equipos_atend/R.n_jorn,1):"—","equipos por visita")}</div>
@@ -3601,7 +3634,7 @@ function buildHTML(R){
    .note{font-size:9px;color:${C.gray};font-style:italic;margin:2px 0}
    section{page-break-inside:auto}
    @media print{.pg{padding:10px 16px}}`;
-  const secciones=[panel,plan,priSh,hasFallas?fallasSh:"",hasConsSheet?consSh:"",hasJorn?jSh:"",hasAmef?amSh:"",guia].filter(Boolean).join("");
+  const secciones=[panel,plan,priSh,hasFallas?fallasSh:"",hasConsSheet?consSh:"",coSh,hasJorn?jSh:"",hasAmef?amSh:"",guia].filter(Boolean).join("");
   return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Reporte Mantta</title><style>${css}</style></head><body>${secciones}</body></html>`;
 }
 
@@ -3727,6 +3760,30 @@ async function buildWorkbook(R, ExcelJS, pngFor, raw={}){
     head(CO,11,["Repuesto","Veces","Equipos","Ultimo uso"],10);
     for(const rp of R.repRank.slice(0,10)){td(CO,r2,10,rp.r);td(CO,r2,11,rp.n,{align:"center"});td(CO,r2,12,rp.eq,{align:"center"});td(CO,r2,13,rp.ult,{align:"center"}); r2++;}
     await img(CO,svgHBar(R.repRank.map(x=>({label:x.r,value:x.n})),{title:"Repuestos mas usados",color:C.amber2,w:330}),9,22,330,230); }
+  }
+
+  // ---------- COSTOS ----------
+  if(R.costos){ const K=R.costos; const pc=(x)=>K.total?K.total&&x/K.total:0;
+    let CS=newSheet("Costos");
+    [30,12,12,10,3,30,12,12,10,10,10,10].forEach((w,i)=>CS.getColumn(i+2).width=w);
+    bar(CS,2,"COSTOS DE MANTENIMIENTO (USD)"); sub(CS,3,`Repuestos y materiales, servicio externo y mano de obra. ${K.n} de ${K.nTot} registros del periodo tienen costo cargado; los demas no entran en los promedios.`);
+    kpi(CS,2,5,"TOTAL DEL PERIODO",K.total,"USD"); kpi(CS,5,5,"PREVENTIVO / CORRECTIVO",`${Math.round(pc(K.tPrev)*100)} / ${Math.round(pc(K.tCorr)*100)} %`,"del gasto",C.ink);
+    kpi(CS,8,5,"PROM. POR FALLA",K.promFalla==null?"—":K.promFalla,"USD por correctivo",C.danger); kpi(CS,11,5,"PROM. PREVENTIVO",K.promPrev==null?"—":K.promPrev,"USD por preventivo",C.ok);
+    const money='"$" #,##0.00';
+    CS.getCell("B10").value="En que se gasta"; CS.getCell("B10").font=F({bold:true,color:C.carbon});
+    head(CS,11,["Concepto","USD","%"]); let r=12;
+    for(const [k,v] of [["Repuestos y materiales",K.rep],["Mano de obra",K.mo],["Servicio externo",K.serv]]){td(CS,r,2,k); td(CS,r,3,v,{align:"right"}).numFmt=money; td(CS,r,4,{formula:`IF(C${15}=0,0,C${r}/C${15})`},{align:"center"}).numFmt="0%"; r++;}
+    td(CS,15,2,"Total",{bold:true,bg:C.light}); td(CS,15,3,{formula:"SUM(C12:C14)"},{bold:true,bg:C.light,align:"right"}).numFmt=money; td(CS,15,4,1,{bold:true,bg:C.light,align:"center"}).numFmt="0%";
+    if(K.hh){CS.getCell("B16").value=`${K.hh} horas-hombre en total`; CS.getCell("B16").font=F({size:9,italic:true,color:C.gray});}
+    CS.getCell("B18").value="Por ubicacion"; CS.getCell("B18").font=F({bold:true,color:C.carbon}); head(CS,19,["Ubicacion","USD","Registros"]);
+    r=20; for(const g of K.porGer){td(CS,r,2,g.k); td(CS,r,3,g.t,{align:"right"}).numFmt=money; td(CS,r,4,g.n,{align:"center"}); r++;}
+    CS.getCell("G10").value="Equipos mas costosos (Top 10)"; CS.getCell("G10").font=F({bold:true,color:C.carbon}); head(CS,11,["Equipo · Ubicacion","Fallas","Reg.","USD"],7);
+    let r2=12; for(const e of K.porEq){td(CS,r2,7,`${e.nombre} · ${e.ubic||""}`); td(CS,r2,8,e.f,{align:"center"}); td(CS,r2,9,e.n,{align:"center"}); td(CS,r2,10,e.t,{align:"right"}).numFmt=money; r2++;}
+    if(K.porCausa.length){ r2++; CS.getCell(r2,7).value="Costo de fallas por causa"; CS.getCell(r2,7).font=F({bold:true,color:C.carbon}); r2++; head(CS,r2,["Causa","Fallas","USD"],7); r2++;
+      for(const c of K.porCausa){td(CS,r2,7,c.k); td(CS,r2,8,c.n,{align:"center"}); td(CS,r2,9,c.t,{align:"right"}).numFmt=money; r2++;} }
+    const yImg=Math.max(r,r2)+1;
+    await img(CS,svgVStacked(K.meses.map(m=>({label:m.lab,values:[m.p,m.c,m.o]})),[{name:"Preventivo",color:C.ok},{name:"Correctivo",color:C.danger},{name:"Revision",color:C.gray}],{title:"Costo por mes (USD)",w:360,h:240}),1,yImg,360,240);
+    await img(CS,svgHBar(K.porEq.map(e=>({label:e.nombre,value:e.t})),{title:"Equipos mas costosos (USD)",color:C.amber2,w:360,h:240}),6,yImg,360,240);
   }
 
   // ---------- JORNADAS ----------
@@ -4054,7 +4111,7 @@ function Analisis({ equipos, equiposActivos, atenciones, lecturas, jornadas, onE
   });
   const construirCtx = () => {
     const mapE = (e) => ({ id: e.id, nombre: e.nombre, gerencia: gerenciaDe(e), tipo: e.tipo, criticidad: e.criticidad, intervaloDias: e.intervaloDias, ultimoPrev: e.ultimoPrev, refrigerante: e.refrigerante });
-    const mapA = (a) => ({ equipoId: a.equipoId, _nombre: nombre(a.equipoId), _gerencia: areaEq(a.equipoId), tipo: a.tipo, causa: a.causa, horasFuera: a.horasFuera, kgGas: a.kgGas, fecha: a.fecha, repuestos: a.repuestos || [] });
+    const mapA = (a) => ({ costo: verCostos && costos[a.id] ? costos[a.id] : null, equipoId: a.equipoId, _nombre: nombre(a.equipoId), _gerencia: areaEq(a.equipoId), tipo: a.tipo, causa: a.causa, horasFuera: a.horasFuera, kgGas: a.kgGas, fecha: a.fecha, repuestos: a.repuestos || [] });
     const mapJ = (j) => { const dg = j.desglose; const tp = Array.isArray(dg) ? dg : ((dg && dg.tipo) || []); return { gerencia: j.gerencia, fechaInicio: j.fechaInicio, fechaFin: j.fechaFin, equiposAtendidos: j.equiposAtendidos, tecnico: j.tecnico, desgloseTipos: tp }; };
     const cacc = {}; atFiltradas.filter((a) => a.tipo === "correctiva").forEach((a) => { const c = a.causa || "(sin causa)"; (cacc[c] = cacc[c] || { n: 0, h: 0 }); cacc[c].n++; cacc[c].h += +a.horasFuera || 0; });
     const amefRows = Object.entries(cacc).map(([c, v]) => { const o = oScore(v.n); const sc = amef[c] || {}; const g = sc.g || gSugerida(v.n ? v.h / v.n : 0); const d = sc.d || 5; return { modo: c, efecto: "Parada / baja capacidad", S: g, O: o, D: d }; });
