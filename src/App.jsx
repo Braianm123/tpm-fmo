@@ -140,6 +140,95 @@ const deCostoDB = (r) => ({ repuestos: +r.repuestos || 0, servicio: +r.servicio 
 const aCostoDB = (id, c) => ({ id, repuestos: numCosto(c.repuestos), servicio: numCosto(c.servicio), horas_hombre: numCosto(c.horasHombre), mano_obra: numCosto(c.manoObra) });
 const totalCosto = (c) => (c ? numCosto(c.repuestos) + numCosto(c.servicio) + numCosto(c.manoObra) : 0);
 const fmtUSD = (n) => "$ " + (Math.round((+n || 0) * 100) / 100).toLocaleString("es-VE", { minimumFractionDigits: (+n || 0) % 1 ? 2 : 0, maximumFractionDigits: 2 });
+/* ---- fotos de evidencia (imágenes en Cloudinary; en Supabase solo el enlace) ---- */
+const MAX_FOTOS = 4;
+const deFotoDB = (r) => ({ id: r.id, atencionId: r.atencion_id || null, jornadaId: r.jornada_id || null, equipoId: r.equipo_id || null, url: r.url, publicId: r.public_id, momento: r.momento === "antes" ? "antes" : "despues", autor: r.autor || null, creado: r.creado || "" });
+const fotoTam = (url, w, h) => (url && url.indexOf("/upload/") > 0 ? url.replace("/upload/", h ? `/upload/c_fill,w_${w},h_${h},q_auto,f_auto/` : `/upload/c_limit,w_${w},q_auto,f_auto/`) : url);
+const comprimirFoto = (file, max = 1280, calidad = 0.72) => new Promise((resolve, reject) => {
+  const src = URL.createObjectURL(file); const img = new Image();
+  img.onload = () => {
+    const k = Math.min(1, max / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+    const w = Math.max(1, Math.round(img.naturalWidth * k)), h = Math.max(1, Math.round(img.naturalHeight * k));
+    const cv = document.createElement("canvas"); cv.width = w; cv.height = h;
+    const cx = cv.getContext("2d"); cx.fillStyle = "#fff"; cx.fillRect(0, 0, w, h); cx.drawImage(img, 0, 0, w, h);
+    URL.revokeObjectURL(src); resolve({ dataUrl: cv.toDataURL("image/jpeg", calidad), ancho: w, alto: h });
+  };
+  img.onerror = () => { URL.revokeObjectURL(src); reject(new Error("No se pudo leer la imagen")); };
+  img.src = src;
+});
+const dataUrlABlob = (d) => { const [h, b] = String(d).split(","); const bin = atob(b || ""); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return new Blob([u], { type: ((h || "").match(/:(.*?);/) || [])[1] || "image/jpeg" }); };
+const fmtFechaCorta = (s) => (s ? String(s).slice(0, 10).split("-").reverse().join("/") : "");
+
+/* visor de fotos a pantalla completa (antes / después) */
+function VisorFotos({ lista, inicio = 0, titulo = "", onCerrar, puedeBorrar, onBorrar }) {
+  const [i, setI] = useState(Math.min(inicio, Math.max(0, lista.length - 1)));
+  const [comparar, setComparar] = useState(false);
+  const f = lista[i];
+  const antes = lista.filter((x) => x.momento === "antes"), despues = lista.filter((x) => x.momento !== "antes");
+  const puedeComparar = antes.length > 0 && despues.length > 0;
+  const mover = (d) => setI((k) => (k + d + lista.length) % lista.length);
+  useEffect(() => {
+    const k = (e) => { if (e.key === "Escape") onCerrar(); else if (e.key === "ArrowRight") mover(1); else if (e.key === "ArrowLeft") mover(-1); };
+    window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k);
+  }, [lista.length]);
+  if (!f) return null;
+  const src = (x, w) => (x.pendiente ? x.url : fotoTam(x.url, w));
+  const chip = (x) => <span style={{ fontFamily: mono, fontSize: 11, padding: "2px 7px", borderRadius: 3, background: x.momento === "antes" ? T.danger : T.ok, color: "#fff" }}>{x.momento === "antes" ? "antes" : "después"}</span>;
+  return (
+    <div role="dialog" aria-label="Fotos de evidencia" onClick={onCerrar} style={{ position: "fixed", inset: 0, zIndex: 96, background: "rgba(8,8,6,0.97)", display: "flex", flexDirection: "column", padding: 12 }}>
+      <div onClick={(e) => e.stopPropagation()} style={{ display: "flex", alignItems: "center", gap: 8, color: "#eee", flexWrap: "wrap" }}>
+        <span style={{ fontFamily: mono, fontSize: 13 }}>{titulo}</span>
+        {!comparar && chip(f)}
+        {!comparar && f.creado && <span style={{ fontFamily: mono, fontSize: 12, color: "#aaa" }}>{fmtFechaCorta(f.creado)}</span>}
+        {!comparar && f.pendiente && <span style={{ fontFamily: mono, fontSize: 11, color: T.orange }}>pendiente de subir</span>}
+        <span style={{ marginLeft: "auto", display: "flex", gap: 6 }}>
+          {puedeComparar && <button style={btnGhost("#ddd")} onClick={() => setComparar((v) => !v)}>{comparar ? "Una por una" : "Comparar"}</button>}
+          {!comparar && puedeBorrar && puedeBorrar(f) && <button style={btnGhost("#F09595")} onClick={() => onBorrar(f)}>Eliminar</button>}
+          <button style={btnGhost("#ddd")} aria-label="Cerrar" onClick={onCerrar}>✕</button>
+        </span>
+      </div>
+      <div onClick={(e) => e.stopPropagation()} style={{ flex: 1, minHeight: 0, display: "flex", alignItems: "center", justifyContent: "center", marginTop: 10 }}>
+        {comparar ? (
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 10, width: "100%", maxHeight: "100%", overflow: "auto" }}>
+            {[antes[0], despues[despues.length - 1]].map((x) => (
+              <div key={x.id} style={{ position: "relative" }}>
+                <img src={src(x, 1200)} alt={`Foto ${x.momento}`} style={{ width: "100%", maxHeight: "75vh", objectFit: "contain", display: "block", borderRadius: 6, background: "#111" }} />
+                <span style={{ position: "absolute", left: 8, top: 8 }}>{chip(x)}</span>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <img src={src(f, 1600)} alt={`Foto ${f.momento}`} style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain", borderRadius: 6 }} />
+        )}
+      </div>
+      {!comparar && lista.length > 1 && (
+        <div onClick={(e) => e.stopPropagation()} style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
+          <button style={btnGhost("#ddd")} aria-label="Anterior" onClick={() => mover(-1)}>‹</button>
+          {lista.map((x, k) => (
+            <button key={x.id} onClick={() => setI(k)} aria-label={`Foto ${k + 1}`} style={{ width: 46, height: 46, padding: 0, border: `2px solid ${k === i ? T.orange : "transparent"}`, borderRadius: 5, overflow: "hidden", background: "#222", cursor: "pointer" }}>
+              <img src={x.pendiente ? x.url : fotoTam(x.url, 92, 92)} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+            </button>
+          ))}
+          <button style={btnGhost("#ddd")} aria-label="Siguiente" onClick={() => mover(1)}>›</button>
+        </div>
+      )}
+    </div>
+  );
+}
+/* miniaturas de un registro (historial) */
+function MiniFotos({ lista, onVer }) {
+  if (!lista || !lista.length) return null;
+  return (
+    <div style={{ display: "flex", gap: 5, marginTop: 6, flexWrap: "wrap", alignItems: "center" }}>
+      {lista.map((x, k) => (
+        <button key={x.id} onClick={() => onVer(k)} aria-label={`Ver foto ${k + 1} (${x.momento})`} style={{ position: "relative", width: 46, height: 46, padding: 0, border: `1.5px solid ${x.momento === "antes" ? T.danger : T.ok}`, borderRadius: 5, overflow: "hidden", cursor: "pointer", background: T.bg, opacity: x.pendiente ? 0.7 : 1 }}>
+          <img src={x.pendiente ? x.url : fotoTam(x.url, 92, 92)} alt="" loading="lazy" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+        </button>
+      ))}
+      <span style={{ fontFamily: mono, fontSize: 11, color: T.orange }}>{lista.length} foto{lista.length === 1 ? "" : "s"}{lista.some((x) => x.pendiente) ? " · subiendo" : ""}</span>
+    </div>
+  );
+}
 const limpiarLista = (v) => (Array.isArray(v) ? v : String(v || "").split("\n")).map((s) => String(s).trim()).filter(Boolean);
 const aAreaDB = (a, orgId) => ({
   id: a.id, org_id: orgId || undefined, nombre: a.nombre, termino: a.termino || "Equipo",
@@ -459,6 +548,10 @@ export default function TPMFMO() {
   const [ordenes, setOrdenes] = useState([]);
   const [amef, setAmef] = useState({});
   const [costos, setCostos] = useState({}); /* id de atención -> costos (solo admin/jefe) */
+  const [fotos, setFotos] = useState([]); /* fotos de evidencia ya subidas (enlaces) */
+  const [fotosOK, setFotosOK] = useState(false); /* la tabla fotos existe en Supabase */
+  const [fotosPend, setFotosPend] = useState([]); /* fotos comprimidas esperando subir */
+  const [visor, setVisor] = useState(null); /* { lista, i, titulo } */
   const [areas, setAreas] = useState([]); /* áreas de trabajo de la empresa */
   const [areasError, setAreasError] = useState(null); /* fallo al cargar áreas (no confundir con "no hay áreas") */
   const [recursos, setRecursos] = useState([]); /* inventario de recursos por área */
@@ -554,6 +647,12 @@ export default function TPMFMO() {
     const t = setInterval(sincronizar, 30000);
     return () => clearInterval(t);
   }, [usuario]);
+  useEffect(() => { if (enLinea && pendientes === 0 && fotosPend.length && fotosOK) subirFotos(); }, [enLinea, pendientes, fotosPend.length, fotosOK]);
+  useEffect(() => {
+    if (!usuario) return;
+    const t = setInterval(() => { if (leerOutbox().length === 0) subirFotos(); }, 30000);
+    return () => clearInterval(t);
+  }, [usuario, fotosOK]);
 
   /* ---- carga inicial: nube primero, caché local sin conexión ---- */
   useEffect(() => {
@@ -605,10 +704,14 @@ export default function TPMFMO() {
           const co = await supabase.from("costos").select("*");
           if (!co.error && co.data) { const o = {}; co.data.forEach((r) => { o[r.id] = deCostoDB(r); }); setCostos(o); }
         } catch (e8) { /* tabla costos aún no creada o sin permiso */ }
+        try {
+          const fo = await supabase.from("fotos").select("*").order("creado");
+          if (!fo.error && fo.data) { setFotos(fo.data.map(deFotoDB)); setFotosOK(true); }
+        } catch (e9) { /* tabla fotos aún no creada */ }
       } catch (e) {
         try {
           const c = JSON.parse(localStorage.getItem(claveCache));
-          if (c) { setEquipos(c.equipos || []); setAtenciones(c.atenciones || []); setLecturas(c.lecturas || []); setJornadas(c.jornadas || []); setAires(c.aires || []); setObservaciones(c.observaciones || []); setOrdenes(c.ordenes || []); setAmef(c.amef || {}); setCostos(c.costos || {}); }
+          if (c) { setEquipos(c.equipos || []); setAtenciones(c.atenciones || []); setLecturas(c.lecturas || []); setJornadas(c.jornadas || []); setAires(c.aires || []); setObservaciones(c.observaciones || []); setOrdenes(c.ordenes || []); setAmef(c.amef || {}); setCostos(c.costos || {}); setFotos(c.fotos || []); setFotosOK(!!c.fotosOK); }
         } catch (e2) { /* sin caché */ }
         try { const p = JSON.parse(localStorage.getItem("tpm-fmo-perfil") || "null"); if (p) setPerfil(p); } catch (e3) { /* sin perfil en caché */ }
       }
@@ -621,8 +724,8 @@ export default function TPMFMO() {
   /* ---- caché local ---- */
   useEffect(() => {
     if (!cargado || !claveCache) return;
-    try { localStorage.setItem(claveCache, JSON.stringify({ equipos, atenciones, lecturas, jornadas, aires, observaciones, ordenes, amef, costos })); } catch (e) { /* lleno */ }
-  }, [equipos, atenciones, lecturas, jornadas, aires, observaciones, ordenes, amef, costos, cargado, claveCache]);
+    try { localStorage.setItem(claveCache, JSON.stringify({ equipos, atenciones, lecturas, jornadas, aires, observaciones, ordenes, amef, costos, fotos, fotosOK })); } catch (e) { /* lleno */ }
+  }, [equipos, atenciones, lecturas, jornadas, aires, observaciones, ordenes, amef, costos, fotos, fotosOK, cargado, claveCache]);
 
   /* ---- gestión de usuarios: cargar al abrir la pestaña (solo admin) ---- */
   useEffect(() => { if (tab === "usuarios" && perfil?.rol === "admin") cargarUsuarios(); }, [tab]);
@@ -646,6 +749,77 @@ export default function TPMFMO() {
   /* confirmación propia (las ventanas nativas del navegador pueden estar bloqueadas) */
   const [confirmacion, setConfirmacion] = useState(null);
   const pedirConfirmacion = (mensaje, alConfirmar) => setConfirmacion({ mensaje, alConfirmar });
+  /* ---- fotos de evidencia: cola local + subida firmada a Cloudinary ---- */
+  const clavePendFotos = usuario ? `mantta-fotos-pend-${usuario.id}` : null;
+  const leerPendFotos = () => { try { return JSON.parse(localStorage.getItem(clavePendFotos)) || []; } catch (e) { return []; } };
+  const guardarPendFotos = (xs) => { try { localStorage.setItem(clavePendFotos, JSON.stringify(xs)); } catch (e) { notificar("Sin espacio en el dispositivo para guardar las fotos pendientes"); } setFotosPend(xs); };
+  useEffect(() => { if (clavePendFotos) setFotosPend(leerPendFotos()); }, [clavePendFotos]);
+  const encolarFotos = (atencionId, equipoId, nuevas) => {
+    if (!nuevas || !nuevas.length) return;
+    guardarPendFotos([...leerPendFotos(), ...nuevas.map((f) => ({ id: uid(), atencionId, equipoId, momento: f.momento, dataUrl: f.dataUrl, creado: new Date().toISOString() }))]);
+  };
+  const fotosDe = (atencionId) => {
+    const orden = (a, b) => (a.momento === b.momento ? String(a.creado).localeCompare(String(b.creado)) : a.momento === "antes" ? -1 : 1);
+    return [...fotos.filter((f) => f.atencionId === atencionId), ...fotosPend.filter((p) => p.atencionId === atencionId).map((p) => ({ id: p.id, atencionId, momento: p.momento, url: p.dataUrl, pendiente: true, autor: usuario && usuario.id, creado: p.creado }))].sort(orden);
+  };
+  const tokenSesion = async () => { try { const { data } = await supabase.auth.getSession(); return data && data.session ? data.session.access_token : null; } catch (e) { return null; } };
+  const subiendoFotos = useRef(false);
+  const avisoFotos = useRef(false);
+  const subirFotos = async () => {
+    if (!supabase || !usuario || subiendoFotos.current || !fotosOK) return;
+    if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+    const cola = leerPendFotos(); if (!cola.length) return;
+    subiendoFotos.current = true;
+    try {
+      const token = await tokenSesion(); if (!token) return;
+      const enCola = new Set(leerOutbox().filter((o) => o.tabla === "atenciones").map((o) => o.datos && o.datos.id));
+      let firma = null;
+      for (const p of cola) {
+        if (enCola.has(p.atencionId)) continue; /* primero debe subir el registro */
+        if (!firma || Date.now() / 1000 - firma.timestamp > 1800) {
+          const r = await fetch("/api/fotos", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify({ accion: "firmar" }) });
+          const j = await r.json().catch(() => ({}));
+          if (!r.ok || !j.signature) throw new Error(j.error || "No se pudo autorizar la subida de fotos");
+          firma = j;
+        }
+        const fd = new FormData();
+        fd.append("file", dataUrlABlob(p.dataUrl), "foto.jpg");
+        fd.append("api_key", firma.apiKey); fd.append("timestamp", String(firma.timestamp)); fd.append("folder", firma.folder); fd.append("signature", firma.signature);
+        const up = await fetch(`https://api.cloudinary.com/v1_1/${firma.cloudName}/image/upload`, { method: "POST", body: fd });
+        const uj = await up.json().catch(() => ({}));
+        if (!up.ok || !uj.secure_url) throw new Error((uj.error && uj.error.message) || "Cloudinary rechazó la foto");
+        const fila = { id: p.id, atencion_id: p.atencionId, equipo_id: p.equipoId || null, url: uj.secure_url, public_id: uj.public_id, momento: p.momento, ancho: uj.width || null, alto: uj.height || null };
+        const ins = await supabase.from("fotos").insert(fila);
+        const err = ins.error ? String(ins.error.code || "") + " " + String(ins.error.message || "") : "";
+        if (err && !/23505/.test(err)) {
+          if (/23503|Máximo|foreign/i.test(err)) { guardarPendFotos(leerPendFotos().filter((x) => x.id !== p.id)); continue; } /* el registro ya no existe o ya tiene 4 */
+          throw new Error("No se pudo guardar el enlace de la foto");
+        }
+        setFotos((fs) => [...fs.filter((f) => f.id !== p.id), deFotoDB({ ...fila, autor: usuario.id, creado: new Date().toISOString() })]);
+        guardarPendFotos(leerPendFotos().filter((x) => x.id !== p.id));
+      }
+      avisoFotos.current = false;
+    } catch (e) {
+      if (!avisoFotos.current) { avisoFotos.current = true; notificar("Fotos en espera: " + (e.message || "se reintentará")); }
+    } finally { subiendoFotos.current = false; }
+  };
+  const puedeBorrarFoto = (f) => !!f && (f.pendiente || rol === "admin" || rol === "jefe" || (!!usuario && f.autor === usuario.id && Date.now() - new Date(f.creado).getTime() < 864e5));
+  const borrarFoto = (f) => {
+    pedirConfirmacion("¿Eliminar esta foto? No se puede recuperar.", async () => {
+      if (f.pendiente) { guardarPendFotos(leerPendFotos().filter((x) => x.id !== f.id)); setVisor(null); notificar("Foto quitada"); return; }
+      if (typeof navigator !== "undefined" && navigator.onLine === false) { notificar("Necesitas conexión para eliminar fotos"); return; }
+      try {
+        const token = await tokenSesion();
+        const r = await fetch("/api/fotos", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify({ accion: "borrar", id: f.id }) });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(j.error || "No se pudo eliminar la foto");
+        const d = await supabase.from("fotos").delete().eq("id", f.id);
+        if (d.error) throw new Error("No se pudo eliminar la foto");
+        setFotos((fs) => fs.filter((x) => x.id !== f.id)); setVisor(null); notificar("Foto eliminada");
+      } catch (e) { notificar(e.message || "No se pudo eliminar la foto"); }
+    });
+  };
+  const verFotos = (lista, i, titulo) => setVisor({ lista, i: i || 0, titulo: titulo || "", ts: Date.now() });
 
   const agregarEquipo = (e) => {
     const nuevo = { id: uid(), ...e, areaId: areaActiva };
@@ -686,11 +860,12 @@ export default function TPMFMO() {
     return [{ tabla: "costos", op: "upsert", datos: aCostoDB(id, limpio) }];
   };
   const actualizarAtencion = (a0) => {
-    const { _costo, ...a } = a0;
+    const { _costo, _fotos, ...a } = a0;
     const base = atenciones.find((x) => x.id === a.id) || {};
     const completo = { ...base, ...a };
     setAtenciones((as) => as.map((x) => (x.id === a.id ? completo : x)));
     persistir([{ tabla: "atenciones", op: "upsert", datos: aAtencionDB(completo, usuario.id) }, ...(verCostos ? opsCosto(a.id, _costo) : [])]);
+    encolarFotos(a.id, completo.equipoId, _fotos);
     setEditAtencion(null);
     notificar("Registro actualizado");
   };
@@ -710,11 +885,12 @@ export default function TPMFMO() {
     });
   };
   const registrarAtencion = (a0) => {
-    const { _costo, ...a } = a0;
+    const { _costo, _fotos, ...a } = a0;
     const esParcial = a.tipo === "preventiva" && a.reinicia === false;
     const nueva = { id: uid(), ...a, nota: esParcial ? ("[PARCIAL] " + (a.nota || "")).trim() : a.nota };
     setAtenciones((as) => [nueva, ...as]);
     const ops = [{ tabla: "atenciones", op: "upsert", datos: aAtencionDB(nueva, usuario.id) }, ...(verCostos ? opsCosto(nueva.id, _costo) : [])];
+    encolarFotos(nueva.id, a.equipoId, _fotos);
     if (a.tipo === "preventiva") {
       if (!esParcial) {
         const eq = equipos.find((e) => e.id === a.equipoId);
@@ -750,6 +926,12 @@ export default function TPMFMO() {
     pedirConfirmacion(`¿Eliminar este registro de ${tipoTxt}? Se quitará del historial y del análisis (Pareto, horas fuera, disponibilidad).`, () => {
       setAtenciones((as) => as.filter((x) => x.id !== id));
       setCostos((o) => { if (!o[id]) return o; const n = { ...o }; delete n[id]; return n; }); /* la BD los borra en cascada */
+      const pend = leerPendFotos(); if (pend.some((p) => p.atencionId === id)) guardarPendFotos(pend.filter((p) => p.atencionId !== id));
+      const suyas = fotos.filter((f) => f.atencionId === id);
+      if (suyas.length) {
+        setFotos((fs) => fs.filter((f) => f.atencionId !== id)); /* la BD borra los enlaces en cascada */
+        tokenSesion().then((token) => token && suyas.filter(puedeBorrarFoto).forEach((f) => fetch("/api/fotos", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify({ accion: "borrar", id: f.id }) }).catch(() => {})));
+      }
       persistir([{ tabla: "atenciones", op: "delete", id }]);
       notificar("Registro eliminado del historial");
     });
@@ -1290,8 +1472,10 @@ export default function TPMFMO() {
         );
       })()}
 
+      {visor && <VisorFotos key={visor.ts} lista={visor.lista} inicio={visor.i} titulo={visor.titulo} onCerrar={() => setVisor(null)} puedeBorrar={puedeBorrarFoto} onBorrar={borrarFoto} />}
+
       {confirmacion && (
-        <div style={{ position: "fixed", inset: 0, zIndex: 90, background: "rgba(13,13,13,0.55)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }} onClick={() => setConfirmacion(null)}>
+        <div style={{ position: "fixed", inset: 0, zIndex: 99, background: "rgba(13,13,13,0.55)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }} onClick={() => setConfirmacion(null)}>
           <div style={{ background: T.panel, borderRadius: 10, padding: 22, maxWidth: 420, width: "100%", borderTop: `6px solid ${T.orange}`, boxShadow: "0 10px 40px rgba(0,0,0,0.35)" }} onClick={(e) => e.stopPropagation()}>
             <strong style={{ fontFamily: display, fontSize: 20, textTransform: "uppercase", display: "block", marginBottom: 8 }}>Confirmar acción</strong>
             <p style={{ fontSize: 14, color: T.ink, margin: "0 0 16px", lineHeight: 1.5 }}>{confirmacion.mensaje}</p>
@@ -1320,8 +1504,8 @@ export default function TPMFMO() {
         {tab === "tablero" && <Tablero equipos={equiposActivos} atenciones={atencionesF} lecturas={lecturasF} observaciones={observacionesF} alertasPrev={alertasPrev} alertasTemp={alertasTemp} irA={setTab} onIrEquipo={irAEquipo} onEjemplo={cargarEjemplo} onReal={cargarReal} area={area} />}
         {tab === "calendario" && <Calendario puedeLimite={rol === "admin" || rol === "jefe"} onLimite={(n) => area && area._colsCostos && actualizarArea(area.id, { limiteDia: n }, true)} equipos={equiposActivos} atenciones={atencionesF} ordenes={ordenesF} jornadas={jornadasF} area={area} onRegistrar={irARegistrar} onIrOrdenes={() => setTab("ordenes")} onVerEquipo={irAEquipo} />}
         {tab === "ordenes" && <Ordenes equipos={equiposActivos} ordenes={ordenesF} onCrear={crearOrden} onActualizar={actualizarOrden} onEliminar={eliminarOrden} puede={permisos.ordenes} />}
-        {tab === "equipos" && <Equipos verCostos={verCostos} costos={costos} equipos={equiposF} atenciones={atencionesF} lecturas={lecturasF} observaciones={observacionesF} foco={focoEquipo} onAgregar={agregarEquipo} onEliminar={eliminarEquipo} onEditar={editarEquipo} onRegistrar={irARegistrar} onAgregarObs={agregarObservacion} onResolverObs={resolverObservacion} onEliminarObs={eliminarObservacion} onEliminarAtencion={eliminarAtencion} onEditarAtencion={pedirEditarAtencion} onReemplazar={reemplazarEquipo} puede={permisos.equipos} area={area} />}
-        {tab === "atencion" && <Registrar verCostos={verCostos} costos={costos} equipos={equiposF} onAtencion={registrarAtencion} onLectura={registrarLectura} preseleccion={preseleccion} onObservacion={agregarObservacion} editar={editAtencion} onActualizar={actualizarAtencion} onCancelEdit={() => setEditAtencion(null)} area={area} />}
+        {tab === "equipos" && <Equipos fotosDe={fotosDe} onVerFotos={verFotos} verCostos={verCostos} costos={costos} equipos={equiposF} atenciones={atencionesF} lecturas={lecturasF} observaciones={observacionesF} foco={focoEquipo} onAgregar={agregarEquipo} onEliminar={eliminarEquipo} onEditar={editarEquipo} onRegistrar={irARegistrar} onAgregarObs={agregarObservacion} onResolverObs={resolverObservacion} onEliminarObs={eliminarObservacion} onEliminarAtencion={eliminarAtencion} onEditarAtencion={pedirEditarAtencion} onReemplazar={reemplazarEquipo} puede={permisos.equipos} area={area} />}
+        {tab === "atencion" && <Registrar fotosOK={fotosOK} fotosDe={fotosDe} onBorrarFoto={borrarFoto} puedeBorrarFoto={puedeBorrarFoto} onVerFotos={verFotos} verCostos={verCostos} costos={costos} equipos={equiposF} onAtencion={registrarAtencion} onLectura={registrarLectura} preseleccion={preseleccion} onObservacion={agregarObservacion} editar={editAtencion} onActualizar={actualizarAtencion} onCancelEdit={() => setEditAtencion(null)} area={area} />}
         {tab === "jornadas" && <Jornadas equipos={equiposF} jornadas={jornadasF} onRegistrar={registrarJornada} onEliminar={eliminarJornada} onActualizar={actualizarJornada} />}
         {tab === "aires" && <AiresMontados aires={airesF} onRegistrar={registrarAire} onEliminar={eliminarAire} onAlPlan={aireAlPlan} onActualizar={actualizarAire} />}
         {tab === "inventario" && <Inventario recursos={recursosF} onCrear={crearRecurso} onAjustar={ajustarStock} onEditar={actualizarRecurso} onEliminar={eliminarRecurso} puede={permisos.equipos} area={area} />}
@@ -1808,7 +1992,7 @@ function FichaCampos({ f, set, gerenciasExistentes, idLista, area }) {
   );
 }
 
-function Equipos({ verCostos = false, costos = {}, equipos, atenciones, lecturas, observaciones = [], foco, onAgregar, onEliminar, onEditar, onRegistrar, onAgregarObs, onResolverObs, onEliminarObs, onEliminarAtencion, onEditarAtencion, onReemplazar, puede = true, area }) {
+function Equipos({ fotosDe = () => [], onVerFotos = () => {}, verCostos = false, costos = {}, equipos, atenciones, lecturas, observaciones = [], foco, onAgregar, onEliminar, onEditar, onRegistrar, onAgregarObs, onResolverObs, onEliminarObs, onEliminarAtencion, onEditarAtencion, onReemplazar, puede = true, area }) {
   const vacio = { nombre: "", tipo: TIPOS_EQUIPO[0], gerencia: "", ubicacion: "", marcaModelo: "", serial: "", refrigerante: REFRIGERANTES[0], anio: "", capacidad: "", criticidad: "B", intervaloDias: "90", ultimoPrev: hoy(), tempMin: "", tempMax: "" };
   const uMed = area?.unidad || "°C";
   const lMedCorta = area?.mide || "Temp.";
@@ -2113,12 +2297,12 @@ function Equipos({ verCostos = false, costos = {}, equipos, atenciones, lecturas
                               hist.slice(0, 10).map((a) => {
                                 const nT = (a.tareas || []).length;
                                 return (
-                                  <div key={a.id} style={{ display: "flex", gap: 10, alignItems: "flex-start", padding: "6px 0", borderBottom: `1px solid ${T.line}`, fontSize: 13 }}>
+                                  <div key={a.id} style={{ display: "flex", flexWrap: "wrap", rowGap: 4, gap: 10, alignItems: "flex-start", padding: "6px 0", borderBottom: `1px solid ${T.line}`, fontSize: 13 }}>
                                     <span style={{ fontFamily: mono, color: T.inkSoft, width: 82, flexShrink: 0 }}>{fmtF(a.fecha)}</span>
                                     <span style={{ fontFamily: mono, fontSize: 11, fontWeight: 700, padding: "1px 8px", borderRadius: 10, color: "#fff", background: a.tipo === "preventiva" ? (String(a.nota || "").indexOf("[PARCIAL]") === 0 ? T.steel : T.ok) : a.tipo === "revision" ? T.frio : T.danger, flexShrink: 0 }}>
                                       {a.tipo === "preventiva" ? (String(a.nota || "").indexOf("[PARCIAL]") === 0 ? "PREV. PARCIAL" : "PREVENTIVO") : a.tipo === "revision" ? "REVISIÓN" : "CORRECTIVO"}
                                     </span>
-                                    <span style={{ flex: 1 }}>
+                                    <span style={{ flex: "1 1 200px", minWidth: 0 }}>
                                       {a.tipo === "preventiva"
                                         ? `${nT} tarea${nT === 1 ? "" : "s"} del checklist`
                                         : a.tipo === "revision"
@@ -2127,6 +2311,7 @@ function Equipos({ verCostos = false, costos = {}, equipos, atenciones, lecturas
                                       {a.kgGas > 0 ? ` · ${a.kgGas} ${unidadConsumo(area)}` : ""}{a.presion > 0 ? ` · ${a.presion} psi` : ""}{a.tecnico ? ` · ${a.tecnico}` : ""}
                                       {a.nota && <div style={{ color: T.inkSoft }}>{a.nota}</div>}
                                       {a.repuestos && a.repuestos.length > 0 && <div style={{ color: T.steel, fontSize: 12.5 }}>Repuestos: {a.repuestos.join(", ")}</div>}
+                                      {(() => { const fl = fotosDe(a.id); return fl.length ? <MiniFotos lista={fl} onVer={(k) => onVerFotos(fl, k, `${e.nombre} · ${fmtFechaCorta(a.fecha)}`)} /> : null; })()}
                                       {verCostos && costos[a.id] && <div style={{ color: T.orange, fontSize: 12.5, fontFamily: mono }}>Costo: {fmtUSD(totalCosto(costos[a.id]))}{costos[a.id].horasHombre ? ` · ${costos[a.id].horasHombre} h-h` : ""}</div>}
                                     </span>
                                     <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
@@ -2202,7 +2387,9 @@ function Equipos({ verCostos = false, costos = {}, equipos, atenciones, lecturas
 }
 
 /* ============================================================ REGISTRAR (atenciones + lecturas) */
-function Registrar({ equipos, onAtencion, onLectura, preseleccion, onObservacion, editar, onActualizar, onCancelEdit, area, verCostos = false, costos = {} }) {
+function Registrar({ equipos, onAtencion, onLectura, preseleccion, onObservacion, editar, onActualizar, onCancelEdit, area, verCostos = false, costos = {}, fotosOK = false, fotosDe = () => [], onBorrarFoto = () => {}, puedeBorrarFoto = () => false, onVerFotos = () => {} }) {
+  const [nuevasFotos, setNuevasFotos] = useState([]); /* fotos elegidas, aún sin guardar */
+  const [procFotos, setProcFotos] = useState(false);
   const tarifa = numCosto(area && area.tarifaHora);
   const cstVacio = { repuestos: "", servicio: "", horasHombre: "", manoObra: "" };
   const [cst, setCst] = useState(cstVacio);
@@ -2326,8 +2513,9 @@ function Registrar({ equipos, onAtencion, onLectura, preseleccion, onObservacion
         tareas: esPrev ? [...tareas.filter((t) => checks[t]), ...extras.filter((x) => x.hecho).map((x) => x.texto)] : [],
         repuestos: (esFalla || esPrev) ? repuestosSel : [],
         ...(verCostos ? { _costo: cstCargado ? cst : null } : {}),
+        ...(nuevasFotos.length ? { _fotos: nuevasFotos } : {}),
       });
-      setEditId(null); setCst(cstVacio); setMoManual(false); setCstAbierto(false);
+      setEditId(null); setCst(cstVacio); setMoManual(false); setCstAbierto(false); setNuevasFotos([]);
       setF({ ...f, causa: "", horasFuera: "", kgGas: "", presion: "", nota: "" });
       setCausaOtra(""); setChecks({}); setReinicia(true); setExtras([]); setExtraTxt(""); setObsPend(""); setRepSel({}); setRepCustom([]); setRepTxt("");
       return;
@@ -2340,8 +2528,9 @@ function Registrar({ equipos, onAtencion, onLectura, preseleccion, onObservacion
       reinicia: esPrev ? reinicia : true,
       repuestos: (esFalla || esPrev) ? repuestosSel : [],
       ...(verCostos && cstCargado ? { _costo: cst } : {}),
+      ...(nuevasFotos.length ? { _fotos: nuevasFotos } : {}),
     });
-    setCst(cstVacio); setMoManual(false); setCstAbierto(false);
+    setCst(cstVacio); setMoManual(false); setCstAbierto(false); setNuevasFotos([]);
     if (obsPend.trim() && onObservacion) onObservacion({ equipoId: f.equipoId, texto: obsPend.trim(), autor: f.tecnico.trim(), origen: modo });
     setObsPend("");
     setF({ ...f, causa: "", horasFuera: "", kgGas: "", presion: "", nota: "" });
@@ -2532,6 +2721,63 @@ function Registrar({ equipos, onAtencion, onLectura, preseleccion, onObservacion
           </div>
         )}
 
+        {fotosOK && (esFalla || esPrev || esRev) && eq && (() => {
+          const existentes = editId ? fotosDe(editId) : [];
+          const total = existentes.length + nuevasFotos.length;
+          const libres = Math.max(0, MAX_FOTOS - total);
+          const elegir = (momento) => async (ev) => {
+            const files = Array.from(ev.target.files || []).slice(0, libres); ev.target.value = "";
+            if (!files.length) return;
+            setProcFotos(true);
+            const listas = [];
+            for (const file of files) { try { const c = await comprimirFoto(file); listas.push({ id: uid(), momento, dataUrl: c.dataUrl }); } catch (e) { /* imagen no legible */ } }
+            setNuevasFotos((xs) => [...xs, ...listas].slice(0, MAX_FOTOS - existentes.length));
+            setProcFotos(false);
+          };
+          const casilla = { position: "relative", width: 78, height: 78, borderRadius: 6, overflow: "hidden", flexShrink: 0 };
+          const fila = (momento, etiqueta, color) => {
+            const ex = existentes.filter((x) => x.momento === momento); const nu = nuevasFotos.filter((x) => x.momento === momento);
+            return (
+              <div style={{ marginTop: 10 }}>
+                <div style={{ fontFamily: mono, fontSize: 11, color: T.inkSoft, letterSpacing: "0.05em" }}>{etiqueta}</div>
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 5 }}>
+                  {ex.map((x) => (
+                    <div key={x.id} style={{ ...casilla, border: `1.5px solid ${color}` }}>
+                      <button type="button" onClick={() => onVerFotos(existentes, existentes.indexOf(x), eq.nombre)} style={{ padding: 0, border: "none", width: "100%", height: "100%", cursor: "pointer", background: T.bg }}><img src={x.pendiente ? x.url : fotoTam(x.url, 156, 156)} alt={`Foto ${etiqueta.toLowerCase()}`} style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} /></button>
+                      {puedeBorrarFoto(x) && <button type="button" aria-label="Eliminar foto" onClick={() => onBorrarFoto(x)} style={{ position: "absolute", top: 3, right: 3, width: 22, height: 22, borderRadius: 11, border: "none", background: "rgba(0,0,0,0.7)", color: "#fff", cursor: "pointer", fontSize: 12 }}>✕</button>}
+                    </div>
+                  ))}
+                  {nu.map((x) => (
+                    <div key={x.id} style={{ ...casilla, border: `1.5px dashed ${color}` }}>
+                      <img src={x.dataUrl} alt={`Foto nueva ${etiqueta.toLowerCase()}`} style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+                      <button type="button" aria-label="Quitar foto" onClick={() => setNuevasFotos((xs) => xs.filter((y) => y.id !== x.id))} style={{ position: "absolute", top: 3, right: 3, width: 22, height: 22, borderRadius: 11, border: "none", background: "rgba(0,0,0,0.7)", color: "#fff", cursor: "pointer", fontSize: 12 }}>✕</button>
+                      <span style={{ position: "absolute", left: 3, bottom: 3, fontFamily: mono, fontSize: 9.5, padding: "1px 4px", borderRadius: 3, background: T.orange, color: "#141414" }}>nueva</span>
+                    </div>
+                  ))}
+                  {libres > 0 && (
+                    <label style={{ ...casilla, border: `1.5px dashed ${T.orange}`, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 2, cursor: procFotos ? "wait" : "pointer", color: T.orange, fontFamily: mono, fontSize: 10.5, textAlign: "center", lineHeight: 1.2 }}>
+                      <span style={{ fontSize: 22, lineHeight: 1 }}>+</span>{procFotos ? "Procesando…" : "Tomar o elegir"}
+                      <input type="file" accept="image/*" multiple onChange={elegir(momento)} disabled={procFotos} style={{ display: "none" }} />
+                    </label>
+                  )}
+                </div>
+              </div>
+            );
+          };
+          return (
+            <div style={{ marginTop: 14, border: `1.5px solid ${nuevasFotos.length ? T.orange : T.line}`, borderRadius: 8, padding: 14, background: "var(--c-inpbg,#FAFBFC)" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <strong style={{ fontFamily: display, fontSize: 16, textTransform: "uppercase" }}>Evidencia fotográfica</strong>
+                <span style={{ fontFamily: mono, fontSize: 12, color: T.inkSoft }}>opcional</span>
+                <span style={{ marginLeft: "auto", fontFamily: mono, fontSize: 12, color: total ? T.orange : T.inkSoft }}>{total} de {MAX_FOTOS}</span>
+              </div>
+              {fila("antes", "ANTES", T.danger)}
+              {fila("despues", "DESPUÉS", T.ok)}
+              <p style={{ fontSize: 12, color: T.inkSoft, margin: "10px 0 0" }}>Las fotos se reducen en el celular y se suben al guardar. Si no hay señal, quedan en espera y se suben solas. Todo el equipo de trabajo podrá verlas en el historial.</p>
+            </div>
+          );
+        })()}
+
         {verCostos && !esLectura && eq && (
           <div style={{ marginTop: 14, border: `1.5px solid ${cstCargado ? T.orange : T.line}`, borderRadius: 8, padding: 14, background: "var(--c-inpbg,#FAFBFC)" }}>
             <button type="button" aria-expanded={cstAbierto} onClick={() => setCstAbierto((v) => !v)} style={{ display: "flex", width: "100%", alignItems: "center", gap: 8, background: "transparent", border: "none", padding: 0, cursor: "pointer", color: T.ink, textAlign: "left" }}>
@@ -2563,7 +2809,7 @@ function Registrar({ equipos, onAtencion, onLectura, preseleccion, onObservacion
           </button>
           {editId && (
             <button style={btnGhost(T.inkSoft)} onClick={() => {
-              setEditId(null); setCst(cstVacio); setMoManual(false); setCstAbierto(false);
+              setEditId(null); setCst(cstVacio); setMoManual(false); setCstAbierto(false); setNuevasFotos([]);
               setF({ ...f, causa: "", horasFuera: "", kgGas: "", presion: "", nota: "" });
               setCausaOtra(""); setChecks({}); setReinicia(true); setExtras([]); setExtraTxt(""); setObsPend(""); setRepSel({}); setRepCustom([]); setRepTxt("");
               if (onCancelEdit) onCancelEdit();
