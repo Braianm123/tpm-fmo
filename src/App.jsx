@@ -5618,7 +5618,7 @@ function Areas({ areas = [], error, onReintentar, activa, onCrear, onActualizar,
               </div>
             )}
             {chk("usaInventario", "Usa inventario de recursos (stock)")}
-            {colsCostos && chk("usaCostos", "¿Registras costos de mantenimiento? (solo los ven administrador y jefe)")}
+            {colsCostos && chk("usaCostos", "¿Registras costos de mantenimiento?")}
             {colsCostos && f.usaCostos && (
               <div style={{ display: "flex", gap: 12, flexWrap: "wrap", padding: 12, background: T.warnbg, border: `1px solid ${T.orange}`, borderRadius: 8 }}>
                 <Field label="Tarifa por hora-hombre (USD)" ancho={220}><input type="number" min="0" step="0.01" inputMode="decimal" value={f.tarifaHora} onChange={(e) => set("tarifaHora", e.target.value)} placeholder="5" style={inputStyle} /></Field>
