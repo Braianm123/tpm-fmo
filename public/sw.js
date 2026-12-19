@@ -1,4 +1,4 @@
-const CACHE = 'tpm-fmo-v1';
+const CACHE = 'mantta-v2';
 self.addEventListener('install', () => { self.skipWaiting(); });
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))));
